@@ -1,0 +1,16 @@
+/** TanStack Query keys in one place so invalidation stays consistent. */
+export const qk = {
+  me: ["auth", "me"] as const,
+  dashboard: ["dashboard"] as const,
+  companies: (q?: object) => ["companies", q ?? {}] as const,
+  company: (id: string) => ["company", id] as const,
+  trainers: (q?: object) => ["trainers", q ?? {}] as const,
+  trainer: (id: string) => ["trainer", id] as const,
+  programs: (q?: object) => ["programs", q ?? {}] as const,
+  program: (id: string) => ["program", id] as const,
+  programParticipants: (id: string) => ["program", id, "participants"] as const,
+  programSessions: (id: string) => ["program", id, "sessions"] as const,
+  decks: (q?: object) => ["decks", q ?? {}] as const,
+  deck: (id: string) => ["deck", id] as const,
+  participantMe: (token: string) => ["participant", "me", token] as const,
+};

@@ -1,0 +1,5 @@
+.next
+node_modules
+.mock-data
+package-lock.json
+docs/openapi.yaml

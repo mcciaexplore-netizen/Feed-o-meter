@@ -1,0 +1,138 @@
+@import "tailwindcss";
+
+/*
+ * MCCIA Pulse design tokens.
+ * Brand: navy #0B1F3A, green #2E8B57, amber #E8A33D.
+ * Accessibility notes:
+ *  - Brand green on white is 4.0:1, so body text and buttons use green-700 (#1F623D, 7.1:1).
+ *  - Amber is a background/accent colour; text on amber is navy.
+ */
+@theme static {
+  --font-heading: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
+
+  --color-navy-50: #eef2f8;
+  --color-navy-100: #d6dfec;
+  --color-navy-200: #aebfd8;
+  --color-navy-300: #7f97bb;
+  --color-navy-400: #4f6e9b;
+  --color-navy-500: #2f4f7e;
+  --color-navy-600: #1c3763;
+  --color-navy-700: #132a4e;
+  --color-navy-800: #0e2242;
+  --color-navy-900: #0b1f3a;
+  --color-navy-950: #061226;
+
+  --color-green-50: #ecf7f1;
+  --color-green-100: #d1eddd;
+  --color-green-200: #a5dbbd;
+  --color-green-300: #6fc296;
+  --color-green-400: #45a774;
+  --color-green-500: #2e8b57;
+  --color-green-600: #26774a;
+  --color-green-700: #1f623d;
+  --color-green-800: #194e31;
+  --color-green-900: #133b25;
+
+  --color-amber-50: #fdf6ea;
+  --color-amber-100: #fae8c8;
+  --color-amber-200: #f5d193;
+  --color-amber-300: #efba60;
+  --color-amber-400: #e8a33d;
+  --color-amber-500: #d18a22;
+  --color-amber-600: #ae6f18;
+  --color-amber-700: #8a5713;
+  --color-amber-800: #66400f;
+  --color-amber-900: #452b0a;
+
+  --color-ink-50: #f7f8fa;
+  --color-ink-100: #eef0f4;
+  --color-ink-200: #dfe3ea;
+  --color-ink-300: #c4cad5;
+  --color-ink-400: #98a1b2;
+  --color-ink-500: #6b7487;
+  --color-ink-600: #4d5567;
+  --color-ink-700: #363d4d;
+  --color-ink-800: #232936;
+  --color-ink-900: #141924;
+
+  --color-danger-50: #fdf0f0;
+  --color-danger-600: #c13030;
+  --color-danger-700: #a12525;
+
+  /* quiz answer colours (always paired with a shape for colour-blind players) */
+  --color-quiz-red: #c83c3c;
+  --color-quiz-blue: #2a64cf;
+  --color-quiz-amber: #e8a33d;
+  --color-quiz-green: #23794a;
+  --color-quiz-purple: #6f45c9;
+  --color-quiz-teal: #13807f;
+
+  --radius-card: 0.875rem;
+  --shadow-card: 0 1px 2px rgb(11 31 58 / 0.06), 0 1px 3px rgb(11 31 58 / 0.08);
+  --shadow-pop: 0 10px 30px -10px rgb(11 31 58 / 0.35);
+}
+
+/* Slide themes. A slide frame sets data-theme="light" | "navy". */
+[data-theme="light"] {
+  --slide-bg: #ffffff;
+  --slide-fg: var(--color-navy-900);
+  --slide-muted: var(--color-ink-600);
+  --slide-accent: var(--color-green-700);
+  --slide-accent-2: var(--color-amber-400);
+  --slide-surface: var(--color-navy-50);
+  --slide-bar: var(--color-green-500);
+  --slide-track: var(--color-ink-100);
+}
+[data-theme="navy"] {
+  --slide-bg: var(--color-navy-900);
+  --slide-fg: #ffffff;
+  --slide-muted: var(--color-navy-200);
+  --slide-accent: var(--color-amber-400);
+  --slide-accent-2: var(--color-green-300);
+  --slide-surface: var(--color-navy-800);
+  --slide-bar: var(--color-amber-400);
+  --slide-track: var(--color-navy-700);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-ink-50 text-ink-900 font-sans antialiased;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-heading tracking-tight;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-amber-400);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@utility skeleton {
+  background: linear-gradient(90deg, var(--color-ink-100) 25%, var(--color-ink-200) 37%, var(--color-ink-100) 63%);
+  background-size: 400% 100%;
+  animation: skeleton 1.4s ease infinite;
+  border-radius: 0.375rem;
+}
+@keyframes skeleton {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
+  }
+}

@@ -1,0 +1,8 @@
+extends:
+  - recommended
+rules:
+  operation-4xx-response: off
+  info-license: off
+  no-server-example.com: off
+  # Settings_<type> and Answer_<type> are reference schemas for slides.settings / responses.answer JSON.
+  no-unused-components: off

@@ -1,0 +1,68 @@
+/**
+ * Typed API functions. Components and hooks use these, never fetch() directly.
+ * Paths, methods and shapes come from the contract in src/lib/contract/endpoints.ts.
+ */
+import type { BodyOf, Endpoints, QueryOf } from "@/lib/contract/endpoints";
+import { call } from "./client";
+
+type B<K extends keyof Endpoints> = BodyOf<Endpoints[K]>;
+type Q<K extends keyof Endpoints> = QueryOf<Endpoints[K]>;
+
+export const authApi = {
+  login: (body: B<"login">) => call("login", { body }),
+  me: () => call("me_admin", {}),
+  logout: () => call("logout", {}),
+};
+
+export const dashboardApi = {
+  get: () => call("dashboard", {}),
+};
+
+export const companiesApi = {
+  list: (query?: Q<"listCompanies">) => call("listCompanies", { query }),
+  get: (id: string) => call("getCompany", { params: { id } }),
+  create: (body: B<"createCompany">) => call("createCompany", { body }),
+  update: (id: string, body: B<"updateCompany">) => call("updateCompany", { params: { id }, body }),
+  remove: (id: string) => call("deleteCompany", { params: { id } }),
+};
+
+export const trainersApi = {
+  list: (query?: Q<"listTrainers">) => call("listTrainers", { query }),
+  get: (id: string) => call("getTrainer", { params: { id } }),
+  create: (body: B<"createTrainer">) => call("createTrainer", { body }),
+  update: (id: string, body: B<"updateTrainer">) => call("updateTrainer", { params: { id }, body }),
+  remove: (id: string) => call("deleteTrainer", { params: { id } }),
+};
+
+export const programsApi = {
+  list: (query?: Q<"listPrograms">) => call("listPrograms", { query }),
+  get: (id: string) => call("getProgram", { params: { id } }),
+  create: (body: B<"createProgram">) => call("createProgram", { body }),
+  update: (id: string, body: B<"updateProgram">) => call("updateProgram", { params: { id }, body }),
+  remove: (id: string) => call("deleteProgram", { params: { id } }),
+  participants: (id: string, query?: Q<"listProgramParticipants">) =>
+    call("listProgramParticipants", { params: { id }, query }),
+  links: (id: string) => call("listProgramLinks", { params: { id } }),
+  regenerateToken: (id: string, participantId: string) => call("regenerateToken", { params: { id, participantId } }),
+  sessions: (id: string) => call("listProgramSessions", { params: { id } }),
+};
+
+export const decksApi = {
+  list: (query?: Q<"listDecks">) => call("listDecks", { query }),
+  get: (id: string) => call("getDeck", { params: { id } }),
+};
+
+export const sessionsApi = {
+  get: (id: string) => call("getSession", { params: { id } }),
+  live: (id: string, signal?: AbortSignal) => call("liveState", { params: { id }, signal }),
+};
+
+export const participantApi = {
+  me: (participantToken?: string) => call("participantMe", { participantToken }),
+  join: (body: B<"join">) => call("join", { body }),
+  reportWrongPerson: (body: B<"reportWrongPerson">, participantToken?: string) =>
+    call("reportWrongPerson", { body, participantToken }),
+  state: (sessionId: string, signal?: AbortSignal) => call("participantState", { params: { id: sessionId }, signal }),
+};
+
+export { ApiError, isApiError } from "./errors";
