@@ -25,6 +25,14 @@ Clean every mobile number **before matching and before storing**. The same rule 
 
 Reference implementation and tests: `src/lib/rules/mobile.ts` and `src/lib/rules/rules.test.ts`.
 
+**A mobile number is not unique to one person.** Two registered people can share an office number, so `participants.mobile` is indexed but not unique. Wherever a mobile number is used to find a person (join code, portal sync), the **name** must also be checked when more than one person has that number (§3, §9).
+
+**Name comparison** (reference: `nameMatch` and `pickByName` in `src/lib/rules/text.ts`):
+- Normalise both names: Unicode NFKC, lowercase, replace `. , ' - _` with spaces, then trim and collapse spaces. "Rahul S. Sharma" becomes "rahul s sharma".
+- **Exact**: the normalised full names are equal.
+- **First name**: the first words are equal.
+- To pick one person from several: if exactly one has an exact match, pick them. Otherwise, if exactly one has a first-name match, pick them. Otherwise it is unclear.
+
 ## 2. Participant tokens
 
 - The token comes in the `X-Participant-Token` header. **Never accept it from a query string**, and never write it to access logs.
@@ -55,20 +63,62 @@ Reference implementation and tests: `src/lib/rules/mobile.ts` and `src/lib/rules
    - Over either limit → `RATE_LIMITED` with `details.retry_after_sec`
 2. Find the session whose `join_code` matches **and whose status is not `closed`**. If there is none → `JOIN_CODE_INVALID`.
 3. Clean the mobile number (§1). If it is invalid → `MOBILE_INVALID`.
-4. Look for an enrolment (`program_participants`, not revoked) in that session's program whose participant has this mobile number.
-   - **Found**: this is the registered person.
-     - Issue a **new** row in `join_tokens`. **Never return the person's WhatsApp token**: anyone who knows a mobile number could then take over that link.
-     - Set `program_participants.join_code_used_at`.
-     - Set `session_participations.join_code_used_at` (create the row with `join_source = join_code` if needed).
-   - **Not found, and `sessions.allow_walkins` is true**:
-     - Reuse a `participants` row with this mobile if one exists (a person from another program); otherwise create one with `source = walk_in`.
-     - Create an enrolment with `enrolment_source = walk_in`.
-     - Issue a join token.
-   - **Not found, walk-ins off** → `MOBILE_NOT_REGISTERED`.
-5. Write `audit_log` with `action = participant.join_code` or `participant.walkin_join`. In `details`, record `name_entered`, `name_matches` (the entered name compared with `full_name`, ignoring case and spaces) and `ip`.
-6. Response: `{ token, session_id, first_name, is_walkin }`.
+4. Find the **candidates**: active enrolments in that session's program (not revoked, not linked) whose person has this cleaned mobile number. If any of them are registered (`enrolment_source = registration`), use only the registered ones.
+   - **Exactly one candidate**: that is the person (`match_method = mobile`).
+   - **Several candidates** (a shared number): pick by the typed name (§1, name comparison).
+     - Name settles it → that person (`match_method = mobile_and_name`).
+     - Still unclear → **create a walk-in flagged for review**: a new `participants` row (`source = walk_in`, the typed name, this mobile) and an enrolment with `enrolment_source = walk_in`, `needs_review = TRUE`, `review_reason = shared_mobile_unclear` (`match_method = needs_review`). Do this **even if walk-ins are off** for the session, because the number does belong to this program. An admin links them to the right person later (§3a).
+     - If an earlier walk-in enrolment in this program has this number and exactly the typed name, reuse it rather than creating another.
+   - **No candidate, and `sessions.allow_walkins` is true**: a walk-in (`match_method = walk_in`). Reuse a `participants` row with this number only if the name also picks it (a person from another program); otherwise create one with `source = walk_in`. Create an enrolment with `enrolment_source = walk_in`.
+   - **No candidate, walk-ins off** → `MOBILE_NOT_REGISTERED`.
+5. Then, for whoever was chosen:
+   - Issue a **new** row in `join_tokens` (with `match_method`). **Never return the person's WhatsApp token**: anyone who knows a mobile number could then take over that link.
+   - Set `program_participants.join_code_used_at`.
+   - Set `session_participations.join_code_used_at`, creating the row with `join_source = join_code` if this person has none for the session.
+6. Write `audit_log`:
+   - `action` = `participant.join_code`, `participant.walkin_join` or `participant.join_needs_review`
+   - `details`: `name_entered`, `match_method`, `name_matches` (the typed name equals `full_name` after normalising), `mobile_shared_by` (number of candidates) and `ip`
+7. Response: `{ token, session_id, first_name, is_walkin }`.
+   - **Never show other people's names on the join screen.** No registered name appears in the response or in any error.
+   - For a walk-in (including a flagged one), `first_name` comes from the name **they typed**.
+   - The errors for an unknown or shared number are the same whoever owns it.
 
 Reports flag every participation where a join code was used (`join_code_used`), so admins can spot misuse.
+
+### One person, one identity
+
+A join-code token is **not** a second identity: it belongs to the same enrolment, and so the same `participants.id`, as the person's WhatsApp link.
+- **Store every answer, Q&A question, upvote and participation under `participants.id`**, never under a token or enrolment. When a phone asks for its saved answers, look them up by `participant_id`. So whether someone answers through the code and later opens their WhatsApp link, or the other way round, they see the same answers.
+- `UNIQUE (session_id, participant_id)` on `session_participations` and `UNIQUE (session_id, slide_id, participant_id)` on `responses` keep it to **one row per person** in every report.
+- Mock tests that check this: `src/mock/identity.test.ts`.
+
+## 3a. Walk-in review and linking
+
+Flagged walk-ins (`needs_review = TRUE`) are listed on the program's Participants tab. An admin either links them to the registered person they really are, or keeps them as a separate walk-in.
+
+**Link** (`POST /programs/{id}/participants/{participantId}/link` with `{ registered_participant_id }`). In one transaction:
+1. Checks:
+   - both people are enrolled in this program
+   - the first is a walk-in (`enrolment_source = walk_in`) that is not already linked
+   - the second is an active registered enrolment (not revoked, not linked)
+   - otherwise → `NOT_FOUND` or `CONFLICT`
+2. **Responses**: move each of the walk-in's responses in this program's sessions to the registered person's `participant_id`. **If the registered person already answered the same slide in the same session, keep their answer** and delete the walk-in's (with its `response_items`). Record the dropped answers in the audit details.
+3. **Q&A**: move questions. Move upvotes, except where the registered person already upvoted the same question; there, delete the walk-in's upvote and reduce `upvote_count`.
+4. **Session participations**: if both have a row for the same session, merge them into the registered person's row:
+   - earliest `joined_at`, latest `last_seen_at`
+   - keep their own `completed_at` and `last_slide_id` if set
+   - latest `join_code_used_at`
+
+   Then delete the walk-in's row. Otherwise, move the row.
+5. **Join tokens**: point the walk-in's `join_tokens.program_participant_id` at the registered enrolment, so their phone carries on as the registered person. Copy over the latest `join_code_used_at`.
+6. **Walk-in enrolment**: set `linked_into_id` (the registered enrolment), `linked_at`, `linked_by` and `token_revoked_at`. Clear `needs_review` and `review_reason`. Keep the walk-in's `participants` row; it may be enrolled in other programs.
+7. Bump `sessions.version` for the program's sessions, so open screens refresh.
+8. `audit_log` with `action = participant.link_walkin`. In `details`: both participant ids and names, the counts, and the dropped duplicates.
+9. Response: the counts and the registered person's enrolment.
+
+**Keep as walk-in** (`POST /programs/{id}/participants/{participantId}/mark-reviewed`): clear `needs_review` and `review_reason`, and write `audit_log` (`participant.mark_reviewed`).
+
+Reference: `src/mock/handlers/walkins.ts`, tests in `src/mock/identity.test.ts`.
 
 ## 4. Session status checks
 
@@ -121,18 +171,43 @@ Reports flag every participation where a join code was used (`join_code_used`), 
 - **Correct**:
   - quiz select: the chosen set equals the set of correct options exactly. With several correct options, all must be picked and nothing else.
   - type answer: matches any accepted answer, ignoring case and extra spaces (normalise both: trim, collapse inner spaces, lowercase, Unicode NFKC).
-- **Points** (only the backend calculates them; never trust the phone):
+- **Points** (only the backend calculates them; never trust the phone). With `t` = `response_time_ms` and `L` = `time_limit_sec × 1000`, both whole milliseconds:
 
   ```
-  if not points_enabled or not correct: points = 0
-  elif not speed_bonus:                 points = 1000
+  if not points_enabled or not correct:  points = 0
+  elif t > L + 1000:                     points = 0        (late; the answer is rejected anyway)
+  elif not speed_bonus:                  points = 1000
   else:
-      t = min(max(response_time_ms, 0), time_limit_ms)
-      points = round(500 + 500 * (1 - t / time_limit_ms))
+      t = min(max(t, 0), L)              # an answer in the grace second counts as t = L
+      points = floor((1000 * (2*L - t) + L) / (2*L))      # integer arithmetic only
   ```
 
-  For example, with a 20 s limit, an answer at 5 s scores 875, at 10 s 750, at 20 s or in the grace second 500, and an instant answer 1000. Reference and tests: `src/lib/rules/scoring.ts`.
-- Use **JavaScript-style rounding**: halves round up, so 667.5 becomes 668. Calculate points in your application code. If you calculate them in MySQL, use exact `DECIMAL` arithmetic: `ROUND()` rounds halves away from zero for exact values (the same for positive numbers), but for `DOUBLE`/`FLOAT` values it uses the platform's rounding (often round-half-to-even), so `ROUND(666.5e0)` gives 666 where the formula needs 667 (checked on MySQL 8.4).
+  The last line is exactly `500 + 500 × (1 − t / L)` **rounded half up: .5 always rounds up** (666.5 → 667, 999.5 → 1000). It uses whole numbers only, so it gives the same answer in every language. Do not write it with floating point:
+  - the algebraically equal `500 * (2 - t/L)` in floating point gives 871.4999… and so 871 instead of 872 for t = 1285 ms, L = 5 s (4,756 such cases across the allowed limits)
+  - **Python's built-in `round()` rounds halves to even**: `round(666.5)` is 666. Do not use it as-is. With integers, use the floor formula above (`//` in Python)
+  - in MySQL, `ROUND()` rounds exact `DECIMAL` values half up (`ROUND(666.5)` = 667), but approximate `DOUBLE` values use the platform's rounding (`ROUND(666.5e0)` = 666). Both checked on MySQL 8.4. Calculate points in your application code, not in SQL
+
+  Reference and tests: `src/lib/rules/scoring.ts` (checked against exact rounding for every millisecond of the allowed limits).
+
+  **Worked examples**: your code must give exactly these points:
+
+  | Time limit | Response time | Correct | Speed bonus | Points on | Exact value | Points | Note |
+  |---|---|---|---|---|---|---|---|
+  | 20 s | 0 ms | yes | on | on | 1000 | **1000** | instant answer |
+  | 20 s | 20 ms | yes | on | on | 999.5 | **1000** | .5 rounds up |
+  | 20 s | 5000 ms | yes | on | on | 875 | **875** | |
+  | 20 s | 10000 ms | yes | on | on | 750 | **750** | |
+  | 20 s | 13340 ms | yes | on | on | 666.5 | **667** | .5 rounds up (Python `round()` gives 666) |
+  | 20 s | 13360 ms | yes | on | on | 666 | **666** | |
+  | 20 s | 20000 ms | yes | on | on | 500 | **500** | at the limit |
+  | 20 s | 20900 ms | yes | on | on | 500 | **500** | inside the 1 s grace (t counts as 20000) |
+  | 20 s | 21001 ms | yes | on | on | | **0** | late: rejected with `QUIZ_TIME_UP` |
+  | 5 s | 1285 ms | yes | on | on | 871.5 | **872** | .5 rounds up (floating-point trap) |
+  | 30 s | 29970 ms | yes | on | on | 500.5 | **501** | .5 rounds up |
+  | 20 s | 4000 ms | no | on | on | | **0** | wrong answer |
+  | 20 s | 19000 ms | yes | off | on | | **1000** | speed bonus off: flat 1000 |
+  | 20 s | 4000 ms | yes | on | off | | **0** | points off (correctness still stored) |
+
 - **Do not reveal correctness early**:
   - The submit response never says whether the answer was right.
   - `is_correct` on options, `accepted_answer` options and `correct_value` are **never** sent to phones.
@@ -170,7 +245,12 @@ Speaker notes and correct answers are admin-only (`GET /decks/{id}`, `/live`).
 ## 9. Registration portal sync
 
 See [REGISTRATION-PORTAL-INTEGRATION.md](REGISTRATION-PORTAL-INTEGRATION.md). In short:
-- It is an upsert. Rows are matched in this order: `registration_id` within the program, then `person_id`, then the cleaned mobile number.
+- It is an upsert. Rows are matched in this order:
+  1. `registration_id` within the program
+  2. `person_id`
+  3. the cleaned mobile number **and** the name (§1 name comparison): an exact match, or the only first-name match among people with that number
+
+  A row whose number belongs to someone with a different name becomes a **new person**. Shared office numbers must never merge two people.
 - Bad rows go in `errors` and do not fail the whole request.
 - `remove_missing` revokes the links of registered (not walk-in) enrolments that are not in the list.
 
@@ -188,7 +268,33 @@ See [REGISTRATION-PORTAL-INTEGRATION.md](REGISTRATION-PORTAL-INTEGRATION.md). In
 
 - Every response that drives a countdown includes `server_now` (`live`, `participant-state`), so phones can correct their clock. Use the same clock for `server_now`, `quiz_started_at` and `quiz_ends_at`. In a multi-server setup, use the database clock (`UTC_TIMESTAMP(3)`), not each server's own time.
 - Return all timestamps in ISO 8601 UTC with milliseconds (`2026-12-12T09:30:00.000Z`).
-- **MySQL stores `DATETIME(3)` without a time zone.** Every connection must use UTC (`SET time_zone = '+00:00'`, or the driver setting, e.g. `timezone: 'Z'` in mysql2), and every value written must be UTC. Otherwise `CURRENT_TIMESTAMP(3)` defaults and driver conversions silently store IST, and quiz timers and reports are off by 5 h 30 min. Convert to IST only for display.
+- **MySQL stores `DATETIME(3)` without a time zone, so every connection must be in UTC.** We tested it: on a connection set to IST, `CURRENT_TIMESTAMP(3)` defaults stored times 5 h 30 min ahead. That silently breaks quiz timers, `opens_at`/`closes_at` and reports.
+
+  You need **both** of these, on **every** connection, including each new connection a pool opens and each reconnect:
+  1. **Session time zone**: run `SET time_zone = '+00:00'` when the connection opens. This makes `CURRENT_TIMESTAMP(3)` and `NOW(3)` UTC.
+  2. **Driver conversion**: tell the driver that `DATETIME` values are UTC, so it neither shifts values it writes from your language's date objects nor shifts values it reads.
+
+  | Stack | Setting |
+  |---|---|
+  | Node.js, `mysql2` | `createPool({ ..., timezone: 'Z', dateStrings: false })` **and** `pool.on('connection', (c) => c.query("SET time_zone = '+00:00'"))` |
+  | Node.js, Prisma | Prisma reads and writes `DateTime` as UTC. Also set the server default (below), because Prisma has no per-connection hook for `CURRENT_TIMESTAMP` defaults |
+  | PHP, PDO | `new PDO($dsn, $u, $p, [PDO::MYSQL_ATTR_INIT_COMMAND => "SET NAMES utf8mb4, time_zone = '+00:00'"])` (PHP 8.4+: `Pdo\Mysql::ATTR_INIT_COMMAND`); keep PHP's own time zone at UTC: `date_default_timezone_set('UTC')` |
+  | PHP, Laravel | `config/database.php` → `mysql` → `'timezone' => '+00:00'`, and `config/app.php` → `'timezone' => 'UTC'` |
+  | Python, PyMySQL / mysqlclient | `connect(..., init_command="SET time_zone = '+00:00'")`; use timezone-aware UTC datetimes in your code |
+  | Python, SQLAlchemy | `create_engine(url, connect_args={"init_command": "SET time_zone = '+00:00'"})` |
+  | Java, Connector/J 8+ | JDBC URL `...?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true` |
+  | Go, go-sql-driver/mysql | DSN `...?parseTime=true&loc=UTC&time_zone=%27%2B00%3A00%27` |
+
+  **Also set the server default** as a safety net for tools and scripts, in `my.cnf` under `[mysqld]`: `default-time-zone = '+00:00'`. This alone is **not** enough, because a client can still change its session time zone.
+
+  **Check it** at startup, on a connection from the pool, and refuse to start if it is wrong:
+
+  ```sql
+  SELECT @@session.time_zone AS tz, TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), NOW()) AS offset_sec;
+  -- must return tz = '+00:00' (or 'UTC') and offset_sec = 0
+  ```
+
+  Convert to IST only when displaying (the frontend already does this).
 - Return booleans as JSON `true`/`false`, not MySQL's `1`/`0`, and JSON columns as objects, not strings.
 
 ## 12. Audit log

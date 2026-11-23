@@ -57,11 +57,9 @@ export const SlideOption = named(
       .boolean()
       .meta({ description: "Quiz select: correct option. Never sent to participants before the quiz ends." }),
     kind: OptionKind,
-    meta: z
-      .record(z.string(), z.unknown())
-      .meta({
-        description: "Per-kind extras. form_field: { field_type, required, choices[] }. quiz_select: { color, shape }.",
-      }),
+    meta: z.record(z.string(), z.unknown()).meta({
+      description: "Per-kind extras. form_field: { field_type, required, choices[] }. quiz_select: { color, shape }.",
+    }),
   }),
 );
 export type SlideOption = z.infer<typeof SlideOption>;
@@ -101,13 +99,10 @@ const interactive = {
     .boolean()
     .default(false)
     .meta({ description: "Projector hides results until the presenter presses H" }),
-  allow_change_answer: z
-    .boolean()
-    .default(true)
-    .meta({
-      description:
-        "Participant may change the answer until the slide is locked or the session closes. Always false for quiz slides.",
-    }),
+  allow_change_answer: z.boolean().default(true).meta({
+    description:
+      "Participant may change the answer until the slide is locked or the session closes. Always false for quiz slides.",
+  }),
 };
 
 const quizScoring = {
@@ -151,13 +146,10 @@ export const SETTINGS_SCHEMAS = {
     max: z.number().int().min(1).max(10).default(5),
     min_label: z.string().default("Poor"),
     max_label: z.string().default("Excellent"),
-    report_role: z
-      .enum(["none", "trainer_rating", "nps"])
-      .default("none")
-      .meta({
-        description:
-          "trainer_rating: counts towards the trainer's overall score. nps: 0 to 10 'would you recommend' question.",
-      }),
+    report_role: z.enum(["none", "trainer_rating", "nps"]).default("none").meta({
+      description:
+        "trainer_rating: counts towards the trainer's overall score. nps: 0 to 10 'would you recommend' question.",
+    }),
   }),
   ranking: z.object({ ...interactive }),
   qna: z.object({

@@ -99,6 +99,12 @@ export function toProgramParticipant(d: MockDb, pp: ProgramParticipantRow, baseU
     first_opened_at: pp.first_opened_at,
     wrong_person_reported_at: pp.wrong_person_reported_at,
     join_code_used_at: pp.join_code_used_at,
+    needs_review: pp.needs_review,
+    review_reason: pp.review_reason,
+    linked_into_participant_id: pp.linked_into_id
+      ? (d.program_participants.find((x) => x.id === pp.linked_into_id)?.participant_id ?? null)
+      : null,
+    linked_at: pp.linked_at,
     created_at: pp.created_at,
   };
 }

@@ -102,6 +102,11 @@ export interface ProgramParticipantRow {
   first_opened_at: ISO | null;
   wrong_person_reported_at: ISO | null;
   join_code_used_at: ISO | null;
+  needs_review: boolean;
+  review_reason: "shared_mobile_unclear" | null;
+  linked_into_id: string | null; // program_participants.id of the registered enrolment it was linked into
+  linked_at: ISO | null;
+  linked_by: string | null;
   created_at: ISO;
 }
 export interface RevokedTokenRow {
@@ -116,6 +121,7 @@ export interface JoinTokenRow {
   session_id: string;
   name_entered: string;
   mobile_entered: string;
+  match_method: "mobile" | "mobile_and_name" | "walk_in" | "needs_review";
   ip: string | null;
   user_agent: string | null;
   expires_at: ISO;
@@ -285,4 +291,4 @@ export interface MockDb {
 }
 
 /** Bump when MockDb changes shape; an older store.json is then replaced with fresh seed data. */
-export const MOCK_SCHEMA_VERSION = 2;
+export const MOCK_SCHEMA_VERSION = 3;

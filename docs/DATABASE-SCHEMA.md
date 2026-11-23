@@ -4,6 +4,8 @@ The SQL is in [`db/schema.sql`](../db/schema.sql). It needs MySQL 8.0.16 or newe
 
 The frontend's mock backend (`src/mock/db.ts`) uses the same table and column names, so what you see in the mock is what this schema stores.
 
+[`db/seed-templates.sql`](../db/seed-templates.sql) inserts the two starting templates (Standard CBP Trainer Feedback and the Effective Communication quiz). Load it after the schema. You can then run the first feedback session without building the deck editor endpoints (see "Build order" in API-CONTRACT.md).
+
 Related: [API-CONTRACT.md](API-CONTRACT.md) (what the API returns), [BACKEND-RULES.md](BACKEND-RULES.md) (rules to enforce), [REGISTRATION-PORTAL-INTEGRATION.md](REGISTRATION-PORTAL-INTEGRATION.md).
 
 ## Questions for you (please answer before building the participant tables)
@@ -13,7 +15,10 @@ Related: [API-CONTRACT.md](API-CONTRACT.md) (what the API returns), [BACKEND-RUL
    - If the portal also has a person-level ID, send it as `person_id` in the sync and it goes into `participants.external_registration_id`.
    - The same person is recognised across programs by the cleaned mobile number.
    - Please confirm which one the portal sends.
-2. **Can two registered people share a mobile number** (an office landline or a shared phone)? The schema makes `participants.mobile` unique, so each number is one person. If sharing happens, we need a different matching rule; tell us before building `participants`.
+2. **Can two registered people share a mobile number** (an office landline or a shared phone)? Until we know, the schema **allows** it: `participants.mobile` is indexed, not unique.
+   - When a number belongs to several people, the typed name decides (BACKEND-RULES §1 and §3).
+   - If the name doesn't settle it, the person is saved as a walk-in flagged `needs_review`, and an admin links them to the right person (§3a).
+   - If you confirm numbers are never shared, nothing needs to change; the name check simply never comes into play.
 3. **Admin login**: should tokens be stored in a table (opaque tokens, easy to revoke) or be signed JWTs? Either works with the contract. Login code in the frontend sits in one module so it can later move to MCCIA App Hub SSO.
 
 ## MySQL notes (read first)
@@ -49,6 +54,7 @@ erDiagram
   participants ||--o{ program_participants : "enrolled in"
   program_participants ||--o{ join_tokens : "join-code tokens"
   program_participants ||--o{ revoked_access_tokens : "old links"
+  program_participants |o--o{ program_participants : "walk-in linked into"
   decks ||--o{ slides : contains
   decks ||--o| decks : "copied from (source_deck_id)"
   slides ||--o{ slide_options : has
@@ -71,8 +77,8 @@ erDiagram
   sessions ||--o{ join_tokens : "issued for"
 
   programs { char36 id PK; varchar external_program_id UK; char36 company_id FK; date start_date; date end_date; varchar status }
-  participants { char36 id PK; varchar external_registration_id UK; char10 mobile UK; varchar full_name; varchar source }
-  program_participants { char36 id PK; char36 program_id FK; char36 participant_id FK; varchar external_registration_id; varchar access_token UK }
+  participants { char36 id PK; varchar external_registration_id UK; char10 mobile "indexed, not unique"; varchar full_name; varchar source }
+  program_participants { char36 id PK; char36 program_id FK; char36 participant_id FK; varchar access_token UK; bool needs_review; char36 linked_into_id FK }
   sessions { char36 id PK; char36 program_id FK; char36 deck_id FK; char6 join_code; char6 open_join_code UK; varchar status }
   responses { char36 id PK; char36 session_id FK; char36 slide_id FK; char36 participant_id FK; json answer; int points_awarded }
 ```
@@ -86,6 +92,8 @@ erDiagram
 | `programs.delivery_mode` | `in_person`, `online` |
 | `program_trainers.role` | `lead`, `co_trainer` |
 | `participants.source`, `program_participants.enrolment_source` | `registration`, `walk_in` |
+| `program_participants.review_reason` | `shared_mobile_unclear`, or NULL |
+| `join_tokens.match_method` | `mobile`, `mobile_and_name`, `walk_in`, `needs_review` |
 | `sessions.pace_mode`, `decks.default_pace_mode` | `presenter` (phones follow the presenter, used for quizzes), `audience` (self-paced, used for feedback) |
 | `sessions.status` | `draft` → `live` → `closed` (an admin can reopen: `closed` → `live`) |
 | `session_participations.join_source` | `whatsapp_link`, `join_code` |
@@ -168,7 +176,7 @@ The average rating shown in the trainer list is computed: the average of every `
 | id | id PK | |
 | external_registration_id | VARCHAR(100), unique, nullable | **Person-level** ID from the portal, only if it has one (see question 1). NULL for walk-ins |
 | full_name | VARCHAR(160) | As registered (any script) |
-| mobile | CHAR(10) ASCII, unique | Cleaned (`CHECK REGEXP_LIKE(mobile, '^[6-9][0-9]{9}$')`). Used to recognise the same person across programs and for join-code matching |
+| mobile | CHAR(10) ASCII, indexed (**not unique**) | Cleaned (`CHECK REGEXP_LIKE(mobile, '^[6-9][0-9]{9}$')`). Together with the name, used to recognise the same person across programs and for join-code matching. Can be shared (an office phone) |
 | email | VARCHAR(255) | |
 | company_id | id FK → companies, nullable | Employer |
 | employee_code, department, designation | VARCHAR | Shown in reports |
@@ -191,6 +199,10 @@ The average rating shown in the trainer list is computed: the average of every `
 | first_opened_at | time | First `GET /me` with this token. Shows link status "opened" |
 | wrong_person_reported_at | time | "Not you?" was pressed on this link |
 | join_code_used_at | time | Last time this person got in with the join code instead of their link (flag for misuse) |
+| needs_review | bool | Walk-in an admin should check (shown on the Participants tab) |
+| review_reason | VARCHAR(32), nullable | `shared_mobile_unclear`: joined with a number shared by several registered people, and the typed name did not settle who |
+| linked_into_id | id FK → program_participants, nullable | Set on a walk-in enrolment once an admin linked it to a registered enrolment. Its answers were moved there (BACKEND-RULES §3a) |
+| linked_at, linked_by | time, id FK → admin_users | When and by whom |
 | created_at, updated_at | time | |
 
 ### `revoked_access_tokens`: links replaced by "Regenerate link"
@@ -213,6 +225,7 @@ This table lets an old link return `TOKEN_REVOKED` ("a new link may have been se
 | session_id | id FK → sessions | The session whose code was used |
 | name_entered | VARCHAR(160) | What the person typed. Reports compare it with `participants.full_name` |
 | mobile_entered | VARCHAR(30) | Raw input before cleaning |
+| match_method | VARCHAR(20) | How the person was found: `mobile` (one person has this number), `mobile_and_name` (shared number, the name decided), `walk_in` (unknown number, walk-ins on), `needs_review` (shared number, unclear) |
 | ip | VARCHAR(45) | For rate limiting and misuse checks |
 | user_agent | VARCHAR(500) | |
 | expires_at | time | Same as the enrolment's token expiry |
@@ -402,7 +415,7 @@ ORDER BY so.slide_id, so.position;
 | details | JSON | Before/after values, counts, notes |
 | created_at | time | |
 
-Actions the mock writes today: `company.create`, `company.delete`, `trainer.delete`, `program.create`, `program.delete`, `participants.sync`, `participant.regenerate_token`, `participant.join_code`, `participant.walkin_join`, `participant.report_wrong_person`. Later phases add: `session.start`, `session.end`, `session.reopen`, `slide.reset`, `slide.delete`, `response.moderate`, `qna.moderate`.
+Actions the mock writes today: `company.create`, `company.delete`, `trainer.delete`, `program.create`, `program.delete`, `participants.sync`, `participant.regenerate_token`, `participant.join_code`, `participant.walkin_join`, `participant.join_needs_review`, `participant.link_walkin`, `participant.mark_reviewed`, `participant.report_wrong_person`. Later phases add: `session.start`, `session.end`, `session.reopen`, `slide.reset`, `slide.delete`, `response.moderate`, `qna.moderate`.
 
 ## Indexes
 
@@ -412,6 +425,7 @@ All the indexes the build prompt asked for are included, plus a few more:
 - `program_participants (access_token)`: unique, case-sensitive
 - `sessions (open_join_code)`: unique; the generated column stands in for a partial index on `join_code` WHERE not closed
 - `response_items (response_id)`, `response_items (slide_option_id)`
+- `participants (mobile)`: not unique (shared numbers); `program_participants (program_id, needs_review)` for the review list
 - Also: `programs (company_id)`, `programs (start_date)`, `program_trainers (trainer_id)`, `participants (company_id)`, `program_participants (participant_id)`, `session_participations (participant_id)`, `qna_questions (session_id, slide_id)`, `audit_log (entity_type, entity_id)`, `audit_log (created_at)`, `sessions (status)`, `decks (is_template)`
 - InnoDB also needs an index on every foreign key column; those are included (for example `responses (slide_id)` and `join_tokens (session_id)`)
 

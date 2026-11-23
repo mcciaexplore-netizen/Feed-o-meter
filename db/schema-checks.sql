@@ -43,8 +43,9 @@ SELECT '--- expect ERROR: role not in the list (CHECK)' AS `check`;
 INSERT INTO admin_users (name, email, role) VALUES ('X', 'x@mccia.test', 'owner');
 SELECT '--- expect ERROR: mobile not clean' AS `check`;
 INSERT INTO participants (full_name, mobile) VALUES ('X', '+919876543');
-SELECT '--- expect ERROR: same mobile twice' AS `check`;
-INSERT INTO participants (full_name, mobile) VALUES ('X', '9876543210');
+SELECT '--- expect OK: two people may share a mobile number (office phone)' AS `check`;
+INSERT INTO participants (full_name, mobile) VALUES ('Office Colleague', '9876543210');
+SELECT COUNT(*) AS people_on_9876543210 FROM participants WHERE mobile = '9876543210';
 SELECT '--- expect ERROR: end before start' AS `check`;
 INSERT INTO programs (title, company_id, start_date, end_date) VALUES ('X', '00000000-0000-4000-a000-000000000002', '2026-12-13', '2026-12-12');
 SELECT '--- expect ERROR: second response on same slide' AS `check`;
@@ -68,6 +69,16 @@ INSERT INTO participants (id, full_name, mobile) VALUES ('00000000-0000-4000-a00
 INSERT INTO program_participants (program_id, participant_id, external_registration_id, access_token) VALUES ('00000000-0000-4000-a000-000000000004', '00000000-0000-4000-a000-000000000020', 'REG-1', 'tokC');
 SELECT '--- expect OK: two enrolments without registration id (NULLs do not clash)' AS `check`;
 INSERT INTO program_participants (program_id, participant_id, access_token) VALUES ('00000000-0000-4000-a000-000000000004', '00000000-0000-4000-a000-000000000020', 'tokD');
+
+SELECT '--- expect OK: flag a walk-in for review, then link it into a registered enrolment' AS `check`;
+INSERT INTO participants (id, full_name, mobile, source) VALUES ('00000000-0000-4000-a000-000000000030', 'Sonali S', '9876543210', 'walk_in');
+INSERT INTO program_participants (id, program_id, participant_id, enrolment_source, access_token, needs_review, review_reason) VALUES ('00000000-0000-4000-a000-000000000031', '00000000-0000-4000-a000-000000000004', '00000000-0000-4000-a000-000000000030', 'walk_in', 'tokW', TRUE, 'shared_mobile_unclear');
+UPDATE program_participants SET needs_review = FALSE, review_reason = NULL, linked_into_id = (SELECT id FROM (SELECT id FROM program_participants WHERE access_token = 'AbCdEf_token-1') t), linked_at = UTC_TIMESTAMP(3), linked_by = '00000000-0000-4000-a000-000000000001', token_revoked_at = UTC_TIMESTAMP(3) WHERE id = '00000000-0000-4000-a000-000000000031';
+SELECT enrolment_source, needs_review, linked_into_id IS NOT NULL AS linked FROM program_participants WHERE id = '00000000-0000-4000-a000-000000000031';
+SELECT '--- expect ERROR: unknown review reason' AS `check`;
+UPDATE program_participants SET review_reason = 'other' WHERE id = '00000000-0000-4000-a000-000000000031';
+SELECT '--- expect ERROR: unknown join-token match method' AS `check`;
+INSERT INTO join_tokens (token, program_participant_id, session_id, name_entered, mobile_entered, match_method, expires_at) VALUES ('jt1', '00000000-0000-4000-a000-000000000031', '00000000-0000-4000-a000-000000000014', 'Sonali', '9876543210', 'guess', UTC_TIMESTAMP(3));
 
 SELECT '--- tokens match exactly: only the exact-case token finds Rahul' AS `check`;
 SELECT access_token, (SELECT COUNT(*) FROM program_participants WHERE access_token = 'abcdef_TOKEN-1') AS wrong_case_matches,

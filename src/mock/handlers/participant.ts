@@ -1,10 +1,10 @@
 import { cleanMobile } from "@/lib/rules/mobile";
-import { firstName, normaliseText } from "@/lib/rules/text";
+import { firstName, nameMatch, normaliseText, pickByName } from "@/lib/rules/text";
 import type { EndpointId } from "@/lib/contract/endpoints";
 import { isQuizType } from "@/lib/schemas";
 import type { ParticipantRow, ProgramParticipantRow } from "../db";
 import { MockError, rateLimit } from "../http";
-import { audit, newAccessToken, nowIso, uuid } from "../util";
+import { audit, newAccessToken, nowIso, tokenExpiry, uuid } from "../util";
 import { isSessionOpen } from "../views";
 import type { Handler } from "./admin";
 
@@ -62,25 +62,51 @@ export const participantHandlers: Partial<Record<EndpointId, Handler>> = {
     const mobile = cleanMobile(rawMobile);
     if (!mobile) throw new MockError("MOBILE_INVALID");
     const program = d.programs.find((p) => p.id === session.program_id)!;
+    const typedName = name.trim();
     const ts = nowIso();
+    const ua = req.headers.get("user-agent");
 
-    const people = d.participants.filter((p) => p.mobile === mobile);
-    let pp: ProgramParticipantRow | undefined = d.program_participants.find(
-      (x) => x.program_id === program.id && !x.token_revoked_at && people.some((p) => p.id === x.participant_id),
-    );
-    let isWalkin = false;
-    let person: ParticipantRow | undefined;
-    if (pp) {
-      person = d.participants.find((p) => p.id === pp!.participant_id)!;
-      isWalkin = pp.enrolment_source === "walk_in";
+    // Active enrolments in this program whose person has this mobile number (BACKEND-RULES §3)
+    const candidates = d.program_participants
+      .filter((x) => x.program_id === program.id && !x.token_revoked_at && !x.linked_into_id)
+      .map((pp) => ({ pp, person: d.participants.find((p) => p.id === pp.participant_id)! }))
+      .filter((c) => c.person.mobile === mobile);
+    const registered = candidates.filter((c) => c.pp.enrolment_source === "registration");
+    const pool = registered.length ? registered : candidates;
+
+    let chosen: { pp: ProgramParticipantRow; person: ParticipantRow } | null = null;
+    let matchMethod: "mobile" | "mobile_and_name" | "walk_in" | "needs_review";
+    if (pool.length === 1) {
+      chosen = pool[0]!;
+      matchMethod = "mobile";
+    } else if (pool.length > 1) {
+      chosen = pickByName(typedName, pool, (c) => c.person.full_name);
+      matchMethod = chosen ? "mobile_and_name" : "needs_review";
     } else {
       if (!session.allow_walkins) throw new MockError("MOBILE_NOT_REGISTERED");
-      person = people[0];
+      matchMethod = "walk_in";
+    }
+
+    if (!chosen) {
+      // The same walk-in coming back (same number, same typed name) keeps their earlier walk-in enrolment.
+      const earlierWalkin = pickByName(
+        typedName,
+        candidates.filter((c) => c.pp.enrolment_source === "walk_in"),
+        (c) => c.person.full_name,
+      );
+      if (earlierWalkin && nameMatch(typedName, earlierWalkin.person.full_name) === "exact") chosen = earlierWalkin;
+    }
+    if (!chosen) {
+      // Walk-in: either an unknown number (walk-ins allowed), or a shared number the typed name did not settle.
+      // A flagged walk-in is created even when walk-ins are off, because the number IS registered for this program.
+      // Reuse a person from another program only if the number and the name both point to them.
+      const others = d.participants.filter((p) => p.mobile === mobile && !pool.some((c) => c.person.id === p.id));
+      let person = matchMethod === "walk_in" ? pickByName(typedName, others, (p) => p.full_name) : null;
       if (!person) {
         person = {
           id: uuid(),
           external_registration_id: null,
-          full_name: name.trim(),
+          full_name: typedName,
           mobile,
           email: null,
           company_id: program.company_id,
@@ -92,25 +118,31 @@ export const participantHandlers: Partial<Record<EndpointId, Handler>> = {
         };
         d.participants.push(person);
       }
-      pp = {
+      const pp: ProgramParticipantRow = {
         id: uuid(),
         program_id: program.id,
         participant_id: person.id,
         external_registration_id: null,
         enrolment_source: "walk_in",
         access_token: newAccessToken(),
-        token_expires_at: new Date(new Date(`${program.end_date}T23:59:59+05:30`).getTime() + 30 * 864e5).toISOString(),
+        token_expires_at: tokenExpiry(program.end_date),
         token_revoked_at: null,
         link_sent_at: null,
         first_opened_at: null,
         wrong_person_reported_at: null,
         join_code_used_at: null,
+        needs_review: matchMethod === "needs_review",
+        review_reason: matchMethod === "needs_review" ? "shared_mobile_unclear" : null,
+        linked_into_id: null,
+        linked_at: null,
+        linked_by: null,
         created_at: ts,
       };
       d.program_participants.push(pp);
-      isWalkin = true;
+      chosen = { pp, person };
     }
 
+    const { pp, person } = chosen;
     pp.join_code_used_at = ts;
     const token = newAccessToken();
     d.join_tokens.push({
@@ -118,17 +150,17 @@ export const participantHandlers: Partial<Record<EndpointId, Handler>> = {
       token,
       program_participant_id: pp.id,
       session_id: session.id,
-      name_entered: name.trim(),
+      name_entered: typedName,
       mobile_entered: rawMobile,
+      match_method: matchMethod,
       ip,
-      user_agent: req.headers.get("user-agent"),
-      expires_at: pp.token_expires_at ?? new Date(Date.now() + 30 * 864e5).toISOString(),
+      user_agent: ua,
+      expires_at: pp.token_expires_at ?? tokenExpiry(program.end_date),
       revoked_at: null,
       created_at: ts,
     });
-    const part = d.session_participations.find(
-      (sp) => sp.session_id === session.id && sp.participant_id === person!.id,
-    );
+    // One participation row per person per session, whichever token they use.
+    const part = d.session_participations.find((sp) => sp.session_id === session.id && sp.participant_id === person.id);
     if (part) part.join_code_used_at = ts;
     else
       d.session_participations.push({
@@ -141,17 +173,35 @@ export const participantHandlers: Partial<Record<EndpointId, Handler>> = {
         completed_at: null,
         join_source: "join_code",
         join_code_used_at: ts,
-        user_agent: req.headers.get("user-agent"),
+        user_agent: ua,
       });
+    const isWalkin = pp.enrolment_source === "walk_in";
     audit(d, {
       actor_type: "participant",
       actor_id: person.id,
-      action: isWalkin ? "participant.walkin_join" : "participant.join_code",
+      action:
+        matchMethod === "needs_review"
+          ? "participant.join_needs_review"
+          : isWalkin
+            ? "participant.walkin_join"
+            : "participant.join_code",
       entity_type: "session",
       entity_id: session.id,
-      details: { name_entered: name.trim(), name_matches: normaliseText(name) === normaliseText(person.full_name), ip },
+      details: {
+        name_entered: typedName,
+        match_method: matchMethod,
+        ip,
+        name_matches: normaliseText(typedName) === normaliseText(person.full_name),
+        mobile_shared_by: pool.length,
+      },
     });
-    return { token, session_id: session.id, first_name: firstName(person.full_name), is_walkin: isWalkin };
+    // Never reveal registered names here: a walk-in gets back the first name THEY typed.
+    return {
+      token,
+      session_id: session.id,
+      first_name: firstName(isWalkin ? typedName : person.full_name),
+      is_walkin: isWalkin,
+    };
   },
 
   reportWrongPerson: ({ d, participant, body }) => {

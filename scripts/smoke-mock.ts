@@ -245,7 +245,49 @@ async function main() {
   }
   check("join is rate limited → 429 with retry_after_sec", limited);
 
-  console.log("Decks and sessions (read)");
+  console.log("Walk-in review (shared mobile)");
+  const p2r = programs.json.items.find((p: { status: string }) => p.status === "completed");
+  const p2parts = (await req("GET", `/programs/${p2r.id}/participants`, { admin: A })).json.items;
+  const flagged = p2parts.find((x: { needs_review: boolean }) => x.needs_review);
+  check("seeded walk-in flagged needs_review (shared mobile)", flagged?.review_reason === "shared_mobile_unclear");
+  const sameNumber = p2parts.filter(
+    (x: { participant: { mobile: string; id: string }; enrolment_source: string }) =>
+      x.participant.mobile === flagged.participant.mobile && x.enrolment_source === "registration",
+  );
+  check("two registered people share that number", sameNumber.length === 2);
+  const target = sameNumber[1].participant.id;
+  check(
+    "presenter cannot link walk-ins → 403",
+    (
+      await req("POST", `/programs/${p2r.id}/participants/${flagged.participant.id}/link`, {
+        admin: pres,
+        body: { registered_participant_id: target },
+      })
+    ).status === 403,
+  );
+  const linked = await req("POST", `/programs/${p2r.id}/participants/${flagged.participant.id}/link`, {
+    admin: A,
+    body: { registered_participant_id: target },
+  });
+  check(
+    "link walk-in moves answers",
+    linked.status === 200 && linked.json.moved_responses > 0 && linked.json.participant.participant.id === target,
+    linked.json,
+  );
+  const again = await req("POST", `/programs/${p2r.id}/participants/${flagged.participant.id}/link`, {
+    admin: A,
+    body: { registered_participant_id: target },
+  });
+  check("linking twice → 409", again.status === 409);
+  const after2 = (await req("GET", `/programs/${p2r.id}/participants`, { admin: A })).json.items;
+  check(
+    "walk-in shows as linked",
+    after2.some(
+      (x: { participant: { id: string }; linked_into_participant_id: string | null }) =>
+        x.participant.id === flagged.participant.id && x.linked_into_participant_id === target,
+    ),
+  );
+
   const tpls = await req("GET", "/decks?template=true", { admin: A });
   check("2 templates", tpls.json.items.length === 2);
   const fbTpl = await req(

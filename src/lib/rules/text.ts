@@ -53,3 +53,35 @@ export function containsProfanity(s: string): boolean {
     .split(/[^a-z]+/)
     .some((w) => PROFANITY.has(w));
 }
+
+/** Name for comparison: normalised, dots/commas/hyphens removed. "Rahul S. Sharma" → "rahul s sharma" */
+function nameKey(s: string): string {
+  return normaliseText(s.replace(/[.,'’\-_]/g, " "));
+}
+
+/**
+ * How well a typed name matches a registered name (used when one mobile number belongs to several people).
+ *  - "exact": same full name, ignoring case, spaces and punctuation
+ *  - "first": same first name
+ *  - "none"
+ */
+export function nameMatch(typed: string, registered: string): "exact" | "first" | "none" {
+  const a = nameKey(typed);
+  const b = nameKey(registered);
+  if (!a || !b) return "none";
+  if (a === b) return "exact";
+  return a.split(" ")[0] === b.split(" ")[0] ? "first" : "none";
+}
+
+/**
+ * Pick the one person a typed name points to among people sharing a mobile number.
+ * An exact full-name match wins; otherwise a first-name match, but only if exactly one person has it.
+ * Returns null when it is still unclear.
+ */
+export function pickByName<T>(typed: string, people: readonly T[], nameOf: (p: T) => string): T | null {
+  const exact = people.filter((p) => nameMatch(typed, nameOf(p)) === "exact");
+  if (exact.length === 1) return exact[0]!;
+  if (exact.length > 1) return null;
+  const first = people.filter((p) => nameMatch(typed, nameOf(p)) === "first");
+  return first.length === 1 ? first[0]! : null;
+}

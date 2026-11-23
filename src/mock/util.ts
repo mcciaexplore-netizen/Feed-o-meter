@@ -9,6 +9,11 @@ export const nowIso = () => new Date().toISOString();
 /** Unguessable participant token: 32 random bytes, base64url (43 chars). Contains no personal data. */
 export const newAccessToken = () => crypto.randomBytes(32).toString("base64url");
 export const newAdminToken = () => crypto.randomBytes(32).toString("base64url");
+/** Token expiry rule: program end date (23:59 IST) + 30 days. */
+export function tokenExpiry(endDate: string) {
+  return new Date(new Date(`${endDate}T23:59:59+05:30`).getTime() + 30 * 864e5).toISOString();
+}
+
 export const hashToken = (token: string) => crypto.createHash("sha256").update(token).digest("hex");
 
 /** 6-digit join code, unique among sessions that are not closed. */

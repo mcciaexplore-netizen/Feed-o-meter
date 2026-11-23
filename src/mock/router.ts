@@ -3,6 +3,7 @@ import { endpoints, type EndpointDef, type EndpointId } from "@/lib/contract/end
 import { isMockEnabled } from "@/lib/env";
 import { adminHandlers, type Handler } from "./handlers/admin";
 import { participantHandlers } from "./handlers/participant";
+import { walkinHandlers } from "./handlers/walkins";
 import { devHandlers } from "./handlers/dev";
 import {
   MockError,
@@ -16,7 +17,7 @@ import {
 } from "./http";
 import { db, persist } from "./store";
 
-const handlers: Partial<Record<EndpointId, Handler>> = { ...adminHandlers, ...participantHandlers };
+const handlers: Partial<Record<EndpointId, Handler>> = { ...adminHandlers, ...participantHandlers, ...walkinHandlers };
 
 interface Compiled {
   id: EndpointId;

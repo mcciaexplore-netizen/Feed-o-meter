@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   AdminRole,
   CleanMobile,
+  ReviewReason,
   DateOnly,
   DateTime,
   DeliveryMode,
@@ -103,13 +104,10 @@ export const Trainer = named(
     expertise: z.array(z.string()),
     created_at: DateTime,
     program_count: z.number().int(),
-    average_rating: z
-      .number()
-      .nullable()
-      .meta({
-        description:
-          "Computed: average of all 'Rate the session' scales answers across the trainer's programs (1 to 5). Null if no feedback yet.",
-      }),
+    average_rating: z.number().nullable().meta({
+      description:
+        "Computed: average of all 'Rate the session' scales answers across the trainer's programs (1 to 5). Null if no feedback yet.",
+    }),
   }),
 );
 export type Trainer = z.infer<typeof Trainer>;
@@ -237,6 +235,13 @@ export const ProgramParticipant = named(
     join_code_used_at: DateTime.nullable().meta({
       description: "Last time this person got in through a join code instead of their link",
     }),
+    needs_review: z.boolean().meta({ description: "Walk-in flagged for an admin to check (see review_reason)" }),
+    review_reason: ReviewReason.nullable(),
+    linked_into_participant_id: Id.nullable().meta({
+      description:
+        "Set when an admin linked this walk-in to a registered participant: that person's participants.id. Answers were moved there and this enrolment's links stopped working.",
+    }),
+    linked_at: DateTime.nullable(),
     created_at: DateTime,
   }),
 );
@@ -254,15 +259,9 @@ export const ParticipantSyncItem = named(
       .min(1)
       .max(100)
       .meta({ description: "The portal's registration_id. Stored in program_participants.external_registration_id." }),
-    person_id: z
-      .string()
-      .max(100)
-      .nullable()
-      .optional()
-      .meta({
-        description:
-          "Optional person-level id, if the portal has one. Stored in participants.external_registration_id.",
-      }),
+    person_id: z.string().max(100).nullable().optional().meta({
+      description: "Optional person-level id, if the portal has one. Stored in participants.external_registration_id.",
+    }),
     full_name: z.string().trim().min(1).max(160),
     mobile: z
       .string()
@@ -324,6 +323,32 @@ export const MarkLinksSentRequest = named(
   z.object({ program_participant_ids: z.array(Id).min(1), sent_at: DateTime.optional() }),
 );
 export const RegenerateTokenResponse = named("RegenerateTokenResponse", z.object({ link: ParticipantLink }));
+
+export const LinkWalkinRequest = named(
+  "LinkWalkinRequest",
+  z.object({
+    registered_participant_id: Id.meta({
+      description: "participants.id of the registered person (enrolled in the same program) this walk-in really is",
+    }),
+  }),
+);
+export const LinkWalkinResponse = named(
+  "LinkWalkinResponse",
+  z.object({
+    moved_responses: z.number().int().meta({ description: "Answers moved to the registered person" }),
+    dropped_duplicate_responses: z.number().int().meta({
+      description:
+        "Walk-in answers NOT moved because the registered person had already answered the same slide (their own answer is kept). Kept in audit_log.details.",
+    }),
+    moved_qna_questions: z.number().int(),
+    moved_upvotes: z.number().int(),
+    merged_sessions: z
+      .number()
+      .int()
+      .meta({ description: "Session participations merged into the registered person's" }),
+    participant: ProgramParticipant.meta({ description: "The registered person's enrolment after the link" }),
+  }),
+);
 
 // ---------- Sessions ----------
 

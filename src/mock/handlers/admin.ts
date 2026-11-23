@@ -1,10 +1,11 @@
 import type { CompanyInput, ProgramInput, TrainerInput } from "@/lib/schemas";
 import { cleanMobile } from "@/lib/rules/mobile";
+import { pickByName } from "@/lib/rules/text";
 import type { EndpointId } from "@/lib/contract/endpoints";
 import type { ParticipantRow, ProgramParticipantRow } from "../db";
 import { MockError, rateLimit, type Ctx } from "../http";
 import { SEED_ADMIN } from "../seed";
-import { audit, hashToken, newAccessToken, newAdminToken, nowIso, uuid } from "../util";
+import { audit, hashToken, newAccessToken, newAdminToken, nowIso, tokenExpiry, uuid } from "../util";
 import {
   average,
   linkStatus,
@@ -36,9 +37,6 @@ function need<T>(x: T | undefined, what = "NOT_FOUND" as const): T {
 }
 
 /** Token expiry rule: program end date + 30 days (end of day IST). */
-function tokenExpiry(endDate: string) {
-  return new Date(new Date(`${endDate}T23:59:59+05:30`).getTime() + 30 * 864e5).toISOString();
-}
 
 export const adminHandlers: Partial<Record<EndpointId, Handler>> = {
   // ---------- auth ----------
@@ -363,9 +361,17 @@ export const adminHandlers: Partial<Record<EndpointId, Handler>> = {
         (x) => x.program_id === program.id && x.external_registration_id === row.registration_id,
       );
       let person: ParticipantRow | undefined = pp ? d.participants.find((x) => x.id === pp!.participant_id) : undefined;
-      // 2. person-level id, 3. cleaned mobile
+      // 2. person-level id
       if (!person && row.person_id) person = d.participants.find((x) => x.external_registration_id === row.person_id);
-      if (!person) person = d.participants.find((x) => x.mobile === mobile);
+      // 3. cleaned mobile + name. A number can be shared (office phone), so the mobile alone is not enough:
+      //    the name must match exactly, or by first name when only one person with that number has it.
+      if (!person)
+        person =
+          pickByName(
+            row.full_name,
+            d.participants.filter((x) => x.mobile === mobile),
+            (x) => x.full_name,
+          ) ?? undefined;
       const fields = {
         full_name: row.full_name,
         mobile,
@@ -412,6 +418,11 @@ export const adminHandlers: Partial<Record<EndpointId, Handler>> = {
           first_opened_at: null,
           wrong_person_reported_at: null,
           join_code_used_at: null,
+          needs_review: false,
+          review_reason: null,
+          linked_into_id: null,
+          linked_at: null,
+          linked_by: null,
           created_at: ts,
         };
         d.program_participants.push(pp);

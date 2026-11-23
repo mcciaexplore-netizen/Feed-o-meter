@@ -165,14 +165,10 @@ export const ResponseSubmitRequest = named(
   z.object({
     slide_id: Id,
     answer: AnswerSchema,
-    client_submission_id: z
-      .string()
-      .min(8)
-      .max(64)
-      .meta({
-        description:
-          "Random id made by the phone. Retries of the same submission reuse it, so a retry never counts twice.",
-      }),
+    client_submission_id: z.string().min(8).max(64).meta({
+      description:
+        "Random id made by the phone. Retries of the same submission reuse it, so a retry never counts twice.",
+    }),
   }),
 );
 export type ResponseSubmitRequest = z.infer<typeof ResponseSubmitRequest>;

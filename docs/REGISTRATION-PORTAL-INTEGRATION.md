@@ -90,7 +90,7 @@ How each row is matched (first match wins):
 
 1. Same `registration_id` already enrolled in this program → update that person.
 2. Same `person_id` → that person (a new enrolment if they are not in this program yet).
-3. Same **cleaned mobile number** → the same person across programs.
+3. Same **cleaned mobile number and the same name** → the same person across programs. A number can be shared (an office phone), so a matching number with a different name creates a new person; the two are never merged. The name comparison ignores case, spaces and punctuation; a first-name match counts only when one person with that number has it.
 4. Otherwise → a new person.
 
 The person's details are updated with the latest values. A walk-in who later appears in the registration list becomes `source = registration`.

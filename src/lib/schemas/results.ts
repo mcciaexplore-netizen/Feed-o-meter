@@ -38,12 +38,9 @@ export const WordCloudResults = named(
   z.object({
     ...base,
     type: z.literal("word_cloud"),
-    words: z
-      .array(z.object({ text: z.string(), count: z.number().int() }))
-      .meta({
-        description:
-          "Grouped ignoring case and extra spaces, sorted by count desc. Display text = most common spelling.",
-      }),
+    words: z.array(z.object({ text: z.string(), count: z.number().int() })).meta({
+      description: "Grouped ignoring case and extra spaces, sorted by count desc. Display text = most common spelling.",
+    }),
   }),
 );
 

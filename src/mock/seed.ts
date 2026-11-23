@@ -430,6 +430,11 @@ export function buildSeed(): MockDb {
         first_opened_at: null,
         wrong_person_reported_at: null,
         join_code_used_at: null,
+        needs_review: false,
+        review_reason: null,
+        linked_into_id: null,
+        linked_at: null,
+        linked_by: null,
         created_at: ts,
       };
       d.program_participants.push(pp);
@@ -551,6 +556,11 @@ export function buildSeed(): MockDb {
     first_opened_at: null,
     wrong_person_reported_at: null,
     join_code_used_at: quizStart,
+    needs_review: false,
+    review_reason: null,
+    linked_into_id: null,
+    linked_at: null,
+    linked_by: null,
     created_at: quizStart,
   };
   d.program_participants.push(walkinPp);
@@ -561,6 +571,7 @@ export function buildSeed(): MockDb {
     session_id: qz.id,
     name_entered: walkin.full_name,
     mobile_entered: walkin.mobile,
+    match_method: "walk_in",
     ip: null,
     user_agent: "seed",
     expires_at: walkinPp.token_expires_at!,
@@ -696,7 +707,59 @@ export function buildSeed(): MockDb {
 
   // quiz responses: 27 registered players + the walk-in; one registered player used the join code
   const qzSlides = deckSlides(d, qz.deck_id);
-  const players = [...p2.enrolments.slice(0, 27).map((e) => e.participant), walkin];
+  // Shared office number: two registered colleagues (enrolments 10 and 11) share one mobile. Someone joined the
+  // quiz with that number and typed a name that matches neither, so they became a walk-in flagged "needs review".
+  // In reality they are enrolment 11 (who never used their own link for the quiz). Admins link them in Phase 2.
+  const sharedA = p2.enrolments[10]!;
+  const sharedB = p2.enrolments[11]!;
+  sharedB.participant.mobile = sharedA.participant.mobile;
+  const flagged: ParticipantRow = {
+    id: uuid(),
+    external_registration_id: null,
+    full_name: `Sonali ${sharedB.participant.full_name.split(" ").at(-1)}`,
+    mobile: sharedA.participant.mobile,
+    email: null,
+    company_id: sahyadri.id,
+    employee_code: null,
+    department: null,
+    designation: null,
+    source: "walk_in",
+    created_at: quizStart,
+  };
+  d.participants.push(flagged);
+  const flaggedPp: ProgramParticipantRow = {
+    ...walkinPp,
+    id: uuid(),
+    participant_id: flagged.id,
+    access_token: newAccessToken(),
+    needs_review: true,
+    review_reason: "shared_mobile_unclear",
+  };
+  d.program_participants.push(flaggedPp);
+  d.join_tokens.push({
+    id: uuid(),
+    token: newAccessToken(),
+    program_participant_id: flaggedPp.id,
+    session_id: qz.id,
+    name_entered: flagged.full_name,
+    mobile_entered: `+91 ${flagged.mobile}`,
+    match_method: "needs_review",
+    ip: null,
+    user_agent: "seed",
+    expires_at: flaggedPp.token_expires_at!,
+    revoked_at: null,
+    created_at: quizStart,
+  });
+
+  const players = [
+    ...p2.enrolments
+      .slice(0, 27)
+      .filter((e) => e !== sharedB)
+      .map((e) => e.participant),
+    walkin,
+    flagged,
+  ];
+  const viaCode = new Set([walkin.id, flagged.id]);
   const joinCodeUser = p2.enrolments[5]!;
   joinCodeUser.pp.join_code_used_at = quizStart;
   let clock = addMs(quizStart, 120_000);
@@ -709,8 +772,8 @@ export function buildSeed(): MockDb {
       last_seen_at: qz.ended_at!,
       last_slide_id: null,
       completed_at: null,
-      join_source: pl.id === walkin.id || pl.id === joinCodeUser.participant.id ? "join_code" : "whatsapp_link",
-      join_code_used_at: pl.id === walkin.id || pl.id === joinCodeUser.participant.id ? quizStart : null,
+      join_source: viaCode.has(pl.id) || pl.id === joinCodeUser.participant.id ? "join_code" : "whatsapp_link",
+      join_code_used_at: viaCode.has(pl.id) || pl.id === joinCodeUser.participant.id ? quizStart : null,
       user_agent: "seed",
     });
   }

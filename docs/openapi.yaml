@@ -60,7 +60,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/LoginResponse"
               example:
-                token: sLKjXY8BhiWpehMMGohUzimi0Jm8JsAqPssrrT47mlw
+                token: fqRdX7KPZcIUVBfEkLXkBLZyIS-ApehXH8uUcQtRKP4
                 expires_at: 2026-12-01T17:30:00.000Z
                 user:
                   id: ece677b1-9c9f-48a5-a71a-26317ecb596c
@@ -354,7 +354,7 @@ paths:
               example:
                 programs_this_month: 1
                 average_trainer_rating: 4.13
-                response_rate: 0.871
+                response_rate: 0.844
                 live_sessions: []
                 upcoming_sessions:
                   - session:
@@ -449,7 +449,7 @@ paths:
                       - trainer_id: e9a9fc35-fb5b-478c-aff1-6e8ff6d0e9c8
                         name: Farah Sayed
                         role: co_trainer
-                    participant_count: 31
+                    participant_count: 32
                     session_count: 2
                     created_by: ece677b1-9c9f-48a5-a71a-26317ecb596c
                     created_at: 2026-12-01T05:30:00.000Z
@@ -572,7 +572,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Company"
               example:
-                id: 38e9c6df-5ac6-44a9-a2bf-727bbf821822
+                id: e524cbd6-f598-4904-a307-3bbb72c5748c
                 name: Deccan Precision Tools Pvt Ltd
                 industry: Engineering
                 city: Pune
@@ -915,7 +915,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Trainer"
               example:
-                id: 1838bce7-b030-4d3c-ad68-10f5b954bec8
+                id: 940c5311-2af7-4c3c-a0e1-5a9b1f740066
                 name: Nandini Gokhale
                 email: nandini@trainers.test
                 phone: null
@@ -1271,7 +1271,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Program"
               example:
-                id: e524cbd6-f598-4904-a307-3bbb72c5748c
+                id: 83cd4263-bf01-425a-a2fb-64a0c1df17f8
                 external_program_id: CBP-2027-007
                 title: Effective Communication
                 company_id: 6b9eaf03-ccb3-4023-a7ac-f0f741ec65ae
@@ -1652,6 +1652,10 @@ paths:
                     first_opened_at: null
                     wrong_person_reported_at: null
                     join_code_used_at: null
+                    needs_review: false
+                    review_reason: null
+                    linked_into_participant_id: null
+                    linked_at: null
                     created_at: 2026-12-01T05:30:00.000Z
                   - id: 34e06781-4d45-40f5-ac13-b5cda4b5dcef
                     program_id: b653e04d-bd9e-4a0f-ad20-de9ea94c4da1
@@ -1677,6 +1681,10 @@ paths:
                     first_opened_at: null
                     wrong_person_reported_at: null
                     join_code_used_at: null
+                    needs_review: false
+                    review_reason: null
+                    linked_into_participant_id: null
+                    linked_at: null
                     created_at: 2026-12-01T05:30:00.000Z
                 total: 30
         "400":
@@ -1716,7 +1724,7 @@ paths:
         - Participants
       summary: Registration portal pushes or updates participants (upsert)
       description: |-
-        Matching order per row: program_participants.external_registration_id → participants.external_registration_id (person_id) → cleaned mobile → create new. See REGISTRATION-PORTAL-INTEGRATION.md.
+        Matching order per row: program_participants.external_registration_id → participants.external_registration_id (person_id) → cleaned mobile + matching name (a number can be shared) → create new. See REGISTRATION-PORTAL-INTEGRATION.md.
 
         Auth: Registration portal: `X-Api-Key: <portal key>` (or an admin Bearer token, not presenter). Mock available from phase 1.
       security:
@@ -1950,9 +1958,139 @@ paths:
                   registration_id: REG-118-001
                   full_name: Vikram More
                   mobile: "9757007613"
-                  link_url: https://pulse.example.org/p/fqRdX7KPZcIUVBfEkLXkBLZyIS-ApehXH8uUcQtRKP4
+                  link_url: https://pulse.example.org/p/kY-tipxzPw0hzL38m7LTV5wcCGUcvbJD-bGBnOtJ2LA
                   token_expires_at: 2027-01-12T18:29:59.000Z
                   link_status: not_sent
+        "401":
+          description: UNAUTHORIZED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "500":
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /programs/{id}/participants/{participantId}/link:
+    post:
+      operationId: linkWalkin
+      tags:
+        - Participants
+      summary: Link a walk-in to the registered participant they really are
+      description: |-
+        participantId is the walk-in's participants.id. Moves the walk-in's answers, Q&A questions, upvotes and session participations to the registered person (an answer the registered person already gave on the same slide is kept and the walk-in's is dropped), re-points the walk-in's join-code tokens so their phone continues as the registered person, stops the walk-in enrolment's link, clears needs_review, and writes audit_log (participant.link_walkin). Reports then show one row for that person.
+
+        Auth: Admin: `Authorization: Bearer <token>`. Roles: super_admin, admin. Mock available from phase 2.
+      security:
+        - AdminBearer: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: participantId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LinkWalkinResponse"
+        "400":
+          description: VALIDATION_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: UNAUTHORIZED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "409":
+          description: CONFLICT
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "500":
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LinkWalkinRequest"
+  /programs/{id}/participants/{participantId}/mark-reviewed:
+    post:
+      operationId: markReviewed
+      tags:
+        - Participants
+      summary: Clear a walk-in's needs_review flag and keep them as a separate walk-in
+      description: |-
+        For a flagged walk-in who really is a different person. Writes audit_log (participant.mark_reviewed).
+
+        Auth: Admin: `Authorization: Bearer <token>`. Roles: super_admin, admin. Mock available from phase 2.
+      security:
+        - AdminBearer: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: participantId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProgramParticipant"
         "401":
           description: UNAUTHORIZED
           content:
@@ -4132,7 +4270,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/JoinResponse"
               example:
-                token: AxRzoZwcy61CCcKE9wCuBxEwiDyK2kG0K7m9yJobPbs
+                token: u9xkQiCADr-GOto181pLVgHZNoxX3dKVvkyjYWtQ2qI
                 session_id: dcb45404-9b61-4045-a535-4f36e481ba35
                 first_name: Vikram
                 is_walkin: false
@@ -6249,6 +6387,53 @@ components:
         - expired
         - revoked
       description: "Derived (not stored): revoked > expired > opened (first_opened_at set) > sent (link_sent_at set) > not_sent"
+    LinkWalkinRequest:
+      type: object
+      properties:
+        registered_participant_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          description: participants.id of the registered person (enrolled in the same program) this walk-in really is
+      required:
+        - registered_participant_id
+    LinkWalkinResponse:
+      type: object
+      properties:
+        moved_responses:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+          description: Answers moved to the registered person
+        dropped_duplicate_responses:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+          description: Walk-in answers NOT moved because the registered person had already answered the same slide (their own answer is kept). Kept in audit_log.details.
+        moved_qna_questions:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        moved_upvotes:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        merged_sessions:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+          description: Session participations merged into the registered person's
+        participant:
+          description: The registered person's enrolment after the link
+          $ref: "#/components/schemas/ProgramParticipant"
+      required:
+        - moved_responses
+        - dropped_duplicate_responses
+        - moved_qna_questions
+        - moved_upvotes
+        - merged_sessions
+        - participant
+      additionalProperties: false
     ListCompaniesQuery:
       type: object
       properties:
@@ -7492,6 +7677,28 @@ components:
               description: ISO 8601 timestamp, UTC (e.g. 2026-12-12T09:30:00.000Z)
             - type: "null"
           description: Last time this person got in through a join code instead of their link
+        needs_review:
+          type: boolean
+          description: Walk-in flagged for an admin to check (see review_reason)
+        review_reason:
+          anyOf:
+            - $ref: "#/components/schemas/ReviewReason"
+            - type: "null"
+        linked_into_participant_id:
+          anyOf:
+            - type: string
+              format: uuid
+              pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+              description: UUID
+            - type: "null"
+          description: "Set when an admin linked this walk-in to a registered participant: that person's participants.id. Answers were moved there and this enrolment's links stopped working."
+        linked_at:
+          anyOf:
+            - type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+              description: ISO 8601 timestamp, UTC (e.g. 2026-12-12T09:30:00.000Z)
+            - type: "null"
         created_at:
           type: string
           format: date-time
@@ -7511,6 +7718,10 @@ components:
         - first_opened_at
         - wrong_person_reported_at
         - join_code_used_at
+        - needs_review
+        - review_reason
+        - linked_into_participant_id
+        - linked_at
         - created_at
       additionalProperties: false
     ProgramParticipantList:
@@ -8365,6 +8576,11 @@ components:
         - slide_id
         - answer
         - client_submission_id
+    ReviewReason:
+      type: string
+      enum:
+        - shared_mobile_unclear
+      description: Why an enrolment needs an admin's review. shared_mobile_unclear = joined with a mobile number that matches more than one registered participant, and the typed name did not settle it.
     ScalesResults:
       type: object
       properties:

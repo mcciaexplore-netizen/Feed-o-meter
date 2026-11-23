@@ -53,6 +53,13 @@ export const LinkStatus = named(
 );
 export type LinkStatus = z.infer<typeof LinkStatus>;
 
+export const ReviewReason = named(
+  "ReviewReason",
+  z.enum(["shared_mobile_unclear"]),
+  "Why an enrolment needs an admin's review. shared_mobile_unclear = joined with a mobile number that matches more than one registered participant, and the typed name did not settle it.",
+);
+export type ReviewReason = z.infer<typeof ReviewReason>;
+
 export const PaceMode = named(
   "PaceMode",
   z.enum(["presenter", "audience"]),

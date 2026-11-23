@@ -4,6 +4,109 @@
 > Machine-readable version: [openapi.yaml](openapi.yaml) (OpenAPI 3.1). Rules the backend must enforce: [BACKEND-RULES.md](BACKEND-RULES.md).
 > The frontend validates every response against these schemas, so a response that does not match will show an error in the app.
 
+## Build order
+
+All 70 endpoints are specified below, but you do not need them all at once. Build them in this order; each group works on its own, and the frontend can be pointed at your API after group 1.
+
+### 1. First live feedback session (41 endpoints)
+
+Enough to run a real self-paced or presenter-paced feedback session end to end: admin sign-in, companies, trainers, programs, participant sync and links, sessions from the seeded templates (db/seed-templates.sql), presenting, phones answering, live results. Quiz actions of POST /sessions/{id}/control (start_quiz, end_quiz) can wait for group 2.
+
+| Method | Path | operationId | Summary |
+|---|---|---|---|
+| POST | `/auth/login` | [`login`](#post-authlogin) | Admin sign in with email and password |
+| GET | `/auth/me` | [`me_admin`](#get-authme) | Current admin user |
+| POST | `/auth/logout` | [`logout`](#post-authlogout) | Invalidate the current bearer token |
+| GET | `/dashboard` | [`dashboard`](#get-dashboard) | Admin dashboard: live and upcoming sessions, recent programs, quick stats |
+| GET | `/companies` | [`listCompanies`](#get-companies) | List companies |
+| GET | `/companies/{id}` | [`getCompany`](#get-companiesid) | Get a company |
+| POST | `/companies` | [`createCompany`](#post-companies) | Create a company |
+| PATCH | `/companies/{id}` | [`updateCompany`](#patch-companiesid) | Update a company |
+| GET | `/trainers` | [`listTrainers`](#get-trainers) | List trainers with average rating |
+| GET | `/trainers/{id}` | [`getTrainer`](#get-trainersid) | Get a trainer |
+| POST | `/trainers` | [`createTrainer`](#post-trainers) | Create a trainer |
+| PATCH | `/trainers/{id}` | [`updateTrainer`](#patch-trainersid) | Update a trainer |
+| GET | `/programs` | [`listPrograms`](#get-programs) | List programs (filter by company, trainer, date, status) |
+| GET | `/programs/{id}` | [`getProgram`](#get-programsid) | Get a program |
+| GET | `/external-programs/{externalId}` | [`getProgramByExternalId`](#get-external-programsexternalid) | Find a program by the registration portal's program id (programs.external_program_id) |
+| POST | `/programs` | [`createProgram`](#post-programs) | Create a program |
+| PATCH | `/programs/{id}` | [`updateProgram`](#patch-programsid) | Update a program. `trainers`, when sent, replaces the list. |
+| GET | `/programs/{id}/participants` | [`listProgramParticipants`](#get-programsidparticipants) | Participants enrolled in a program, with link status and personalised link |
+| POST | `/programs/{id}/participants/sync` | [`syncProgramParticipants`](#post-programsidparticipantssync) | Registration portal pushes or updates participants (upsert) |
+| GET | `/programs/{id}/links` | [`listProgramLinks`](#get-programsidlinks) | All personalised links for a program (the portal sends these on WhatsApp) |
+| POST | `/programs/{id}/links/mark-sent` | [`markLinksSent`](#post-programsidlinksmark-sent) | Portal reports which links were sent on WhatsApp (sets link_sent_at) |
+| POST | `/programs/{id}/participants/{participantId}/regenerate-token` | [`regenerateToken`](#post-programsidparticipantsparticipantidregenerate-token) | Revoke the current link and create a new one |
+| GET | `/decks` | [`listDecks`](#get-decks) | List decks. ?template=true for the templates library. |
+| GET | `/decks/{id}` | [`getDeck`](#get-decksid) | Deck with all slides and options (admin view, includes correct answers and speaker notes) |
+| GET | `/programs/{id}/sessions` | [`listProgramSessions`](#get-programsidsessions) | Sessions of a program |
+| POST | `/programs/{id}/sessions` | [`createSession`](#post-programsidsessions) | Create a session from a template. The deck is COPIED for the session. |
+| GET | `/sessions/{id}` | [`getSession`](#get-sessionsid) | Get a session |
+| PATCH | `/sessions/{id}` | [`updateSession`](#patch-sessionsid) | Update session setup (pace mode, walk-ins, open and close time) |
+| POST | `/sessions/{id}/start` | [`startSession`](#post-sessionsidstart) | Go live (draft → live). Sets started_at and current slide = first slide. |
+| POST | `/sessions/{id}/end` | [`endSession`](#post-sessionsidend) | Close the session (live → closed). Sets ended_at. |
+| POST | `/sessions/{id}/control` | [`controlSession`](#post-sessionsidcontrol) | Presenter actions: goto_slide, show_results, hide_results, lock, unlock, start_quiz, end_quiz, reset_slide |
+| GET | `/sessions/{id}/live` | [`liveState`](#get-sessionsidlive) | Presenter live state (polled every 1.5 s by the poll driver). Includes server_now. |
+| GET | `/sessions/{id}/slides/{slideId}/results` | [`slideResults`](#get-sessionsidslidesslideidresults) | Combined results of one slide |
+| GET | `/sessions/{id}/slides/{slideId}/responders` | [`slideResponders`](#get-sessionsidslidesslideidresponders) | Who responded and who has not (names). Presenter laptop view only, never the projector. |
+| GET | `/me` | [`participantMe`](#get-me) | Who am I: participant, program and its sessions. Sets first_opened_at the first time. |
+| POST | `/join` | [`join`](#post-join) | Backup entry with the 6-digit join code + mobile + name. Returns a token. |
+| POST | `/me/report-wrong-person` | [`reportWrongPerson`](#post-mereport-wrong-person) | 'Not you?' — logs a wrong-link report for the admin |
+| GET | `/sessions/{id}/participant-state` | [`participantState`](#get-sessionsidparticipant-state) | Phone state: current slide (presenter pace) or all slides (audience pace), own answers, server_now. Polled every 1.5 to 2 s. |
+| POST | `/sessions/{id}/responses` | [`submitResponse`](#post-sessionsidresponses) | Save an answer (one per participant per slide; feedback can be changed if the slide allows) |
+| POST | `/sessions/{id}/progress` | [`saveProgress`](#post-sessionsidprogress) | Self-paced: remember the slide the participant is on (for resume) |
+| POST | `/sessions/{id}/complete` | [`completeSession`](#post-sessionsidcomplete) | Self-paced: 'Submit feedback' pressed. Checks required slides. |
+
+### 2. Quizzes (2 endpoints)
+
+Quiz timers (start_quiz / end_quiz in POST /sessions/{id}/control), scoring, quiz_outcome in participant-state, leaderboards and own score.
+
+| Method | Path | operationId | Summary |
+|---|---|---|---|
+| GET | `/sessions/{id}/leaderboard` | [`leaderboard`](#get-sessionsidleaderboard) | Session leaderboard (all players, with participant_id) |
+| GET | `/sessions/{id}/my-score` | [`myScore`](#get-sessionsidmy-score) | Own points and rank in this session |
+
+### 3. Reports (6 endpoints)
+
+Session, program, trainer and company reports (the reason this app exists), plus walk-in review and linking.
+
+| Method | Path | operationId | Summary |
+|---|---|---|---|
+| POST | `/programs/{id}/participants/{participantId}/link` | [`linkWalkin`](#post-programsidparticipantsparticipantidlink) | Link a walk-in to the registered participant they really are |
+| POST | `/programs/{id}/participants/{participantId}/mark-reviewed` | [`markReviewed`](#post-programsidparticipantsparticipantidmark-reviewed) | Clear a walk-in's needs_review flag and keep them as a separate walk-in |
+| GET | `/sessions/{id}/report` | [`sessionReport`](#get-sessionsidreport) | Full session report with every answer against the participant |
+| GET | `/programs/{id}/report` | [`programReport`](#get-programsidreport) | Program report: trainer feedback summary, quiz totals across all quiz sessions, open ended answers |
+| GET | `/trainers/{id}/report` | [`trainerReport`](#get-trainersidreport) | Trainer scores across programs over time (no participant names) |
+| GET | `/companies/{id}/report` | [`companyReport`](#get-companiesidreport) | Summary for the client company. ?include_names=true adds participant names. |
+
+### 4. Later (21 endpoints)
+
+Deck editor and image upload (until then, templates come from db/seed-templates.sql), Q&A, moderation, deletes, reopening sessions and admin user management.
+
+| Method | Path | operationId | Summary |
+|---|---|---|---|
+| GET | `/admin-users` | [`listAdminUsers`](#get-admin-users) | List admin users |
+| POST | `/admin-users` | [`createAdminUser`](#post-admin-users) | Create an admin user |
+| PATCH | `/admin-users/{id}` | [`updateAdminUser`](#patch-admin-usersid) | Update role, name, active flag or reset password |
+| DELETE | `/companies/{id}` | [`deleteCompany`](#delete-companiesid) | Delete a company (only if it has no programs) |
+| DELETE | `/trainers/{id}` | [`deleteTrainer`](#delete-trainersid) | Delete a trainer (only if not assigned to any program) |
+| DELETE | `/programs/{id}` | [`deleteProgram`](#delete-programsid) | Delete a program (only if it has no sessions with responses) |
+| POST | `/decks` | [`createDeck`](#post-decks) | Create an empty deck or template |
+| PATCH | `/decks/{id}` | [`updateDeck`](#patch-decksid) | Update deck title, description, theme |
+| DELETE | `/decks/{id}` | [`deleteDeck`](#delete-decksid) | Delete a deck |
+| POST | `/decks/{id}/duplicate` | [`duplicateDeck`](#post-decksidduplicate) | Copy a deck with all slides and options |
+| POST | `/decks/{id}/slides` | [`createSlide`](#post-decksidslides) | Add a slide with default settings and options for its type |
+| PATCH | `/slides/{id}` | [`updateSlide`](#patch-slidesid) | Update a slide (autosave). Options, when sent, replace the list. |
+| DELETE | `/slides/{id}` | [`deleteSlide`](#delete-slidesid) | Delete a slide |
+| POST | `/slides/{id}/duplicate` | [`duplicateSlide`](#post-slidesidduplicate) | Duplicate a slide right after itself |
+| PUT | `/decks/{id}/slides/order` | [`reorderSlides`](#put-decksidslidesorder) | Set slide order. Must contain every slide id of the deck exactly once. |
+| POST | `/media` | [`uploadMedia`](#post-media) | Upload an image (multipart/form-data, field `file`, max 5 MB) |
+| POST | `/sessions/{id}/reopen` | [`reopenSession`](#post-sessionsidreopen) | Reopen a closed session (closed → live). Gets a new join code if its old one is taken. |
+| PATCH | `/qna/{id}` | [`moderateQna`](#patch-qnaid) | Q&A moderation: approve (visible), mark answered, hide |
+| PATCH | `/responses/{id}/moderation` | [`moderateResponse`](#patch-responsesidmoderation) | Open ended moderation: approve or reject an answer |
+| POST | `/sessions/{id}/qna` | [`createQna`](#post-sessionsidqna) | Ask a question on a Q&A slide |
+| POST | `/qna/{id}/upvote` | [`upvoteQna`](#post-qnaidupvote) | Toggle own upvote on a question |
+
+
 ## Conventions
 
 - **Base URL**: everything below is relative to `NEXT_PUBLIC_API_BASE_URL` (for example `https://api.example.org/v1`). The mock uses `/api/mock`.
@@ -113,6 +216,8 @@ Every admin endpoint can also return `UNAUTHORIZED` and `FORBIDDEN`; every parti
 | GET | `/programs/{id}/links` | portal | All personalised links for a program (the portal sends these on WhatsApp) |
 | POST | `/programs/{id}/links/mark-sent` | portal | Portal reports which links were sent on WhatsApp (sets link_sent_at) |
 | POST | `/programs/{id}/participants/{participantId}/regenerate-token` | admin (super_admin, admin) | Revoke the current link and create a new one |
+| POST | `/programs/{id}/participants/{participantId}/link` | admin (super_admin, admin) | Link a walk-in to the registered participant they really are |
+| POST | `/programs/{id}/participants/{participantId}/mark-reviewed` | admin (super_admin, admin) | Clear a walk-in's needs_review flag and keep them as a separate walk-in |
 | GET | `/decks` | admin (super_admin, admin, presenter) | List decks. ?template=true for the templates library. |
 | POST | `/decks` | admin (super_admin, admin) | Create an empty deck or template |
 | GET | `/decks/{id}` | admin (super_admin, admin, presenter) | Deck with all slides and options (admin view, includes correct answers and speaker notes) |
@@ -179,7 +284,7 @@ Response example:
 
 ```json
 {
-  "token": "sLKjXY8BhiWpehMMGohUzimi0Jm8JsAqPssrrT47mlw",
+  "token": "fqRdX7KPZcIUVBfEkLXkBLZyIS-ApehXH8uUcQtRKP4",
   "expires_at": "2026-12-01T17:30:00.000Z",
   "user": {
     "id": "ece677b1-9c9f-48a5-a71a-26317ecb596c",
@@ -277,7 +382,7 @@ Response example:
 {
   "programs_this_month": 1,
   "average_trainer_rating": 4.13,
-  "response_rate": 0.871,
+  "response_rate": 0.844,
   "live_sessions": [],
   "upcoming_sessions": [
     {
@@ -392,7 +497,7 @@ Response example:
           "role": "co_trainer"
         }
       ],
-      "participant_count": 31,
+      "participant_count": 32,
       "session_count": 2,
       "created_by": "ece677b1-9c9f-48a5-a71a-26317ecb596c",
       "created_at": "2026-12-01T05:30:00.000Z"
@@ -502,7 +607,7 @@ Response example:
 
 ```json
 {
-  "id": "38e9c6df-5ac6-44a9-a2bf-727bbf821822",
+  "id": "e524cbd6-f598-4904-a307-3bbb72c5748c",
   "name": "Deccan Precision Tools Pvt Ltd",
   "industry": "Engineering",
   "city": "Pune",
@@ -665,7 +770,7 @@ Response example:
 
 ```json
 {
-  "id": "1838bce7-b030-4d3c-ad68-10f5b954bec8",
+  "id": "940c5311-2af7-4c3c-a0e1-5a9b1f740066",
   "name": "Nandini Gokhale",
   "email": "nandini@trainers.test",
   "phone": null,
@@ -870,7 +975,7 @@ Response example:
 
 ```json
 {
-  "id": "e524cbd6-f598-4904-a307-3bbb72c5748c",
+  "id": "83cd4263-bf01-425a-a2fb-64a0c1df17f8",
   "external_program_id": "CBP-2027-007",
   "title": "Effective Communication",
   "company_id": "6b9eaf03-ccb3-4023-a7ac-f0f741ec65ae",
@@ -962,6 +1067,10 @@ Response example (long arrays shortened):
       "first_opened_at": null,
       "wrong_person_reported_at": null,
       "join_code_used_at": null,
+      "needs_review": false,
+      "review_reason": null,
+      "linked_into_participant_id": null,
+      "linked_at": null,
       "created_at": "2026-12-01T05:30:00.000Z"
     },
     {
@@ -990,6 +1099,10 @@ Response example (long arrays shortened):
       "first_opened_at": null,
       "wrong_person_reported_at": null,
       "join_code_used_at": null,
+      "needs_review": false,
+      "review_reason": null,
+      "linked_into_participant_id": null,
+      "linked_at": null,
       "created_at": "2026-12-01T05:30:00.000Z"
     }
   ],
@@ -999,7 +1112,7 @@ Response example (long arrays shortened):
 
 #### `POST /programs/{id}/participants/sync`
 
-Registration portal pushes or updates participants (upsert). Matching order per row: program_participants.external_registration_id → participants.external_registration_id (person_id) → cleaned mobile → create new. See REGISTRATION-PORTAL-INTEGRATION.md.
+Registration portal pushes or updates participants (upsert). Matching order per row: program_participants.external_registration_id → participants.external_registration_id (person_id) → cleaned mobile + matching name (a number can be shared) → create new. See REGISTRATION-PORTAL-INTEGRATION.md.
 
 - **Auth**: Registration portal: `X-Api-Key: <portal key>` (or an admin Bearer token, not presenter)
 - **operationId**: `syncProgramParticipants` · mock from phase 1
@@ -1140,12 +1253,31 @@ Response example:
     "registration_id": "REG-118-001",
     "full_name": "Vikram More",
     "mobile": "9757007613",
-    "link_url": "https://pulse.example.org/p/fqRdX7KPZcIUVBfEkLXkBLZyIS-ApehXH8uUcQtRKP4",
+    "link_url": "https://pulse.example.org/p/kY-tipxzPw0hzL38m7LTV5wcCGUcvbJD-bGBnOtJ2LA",
     "token_expires_at": "2027-01-12T18:29:59.000Z",
     "link_status": "not_sent"
   }
 }
 ```
+
+#### `POST /programs/{id}/participants/{participantId}/link`
+
+Link a walk-in to the registered participant they really are. participantId is the walk-in's participants.id. Moves the walk-in's answers, Q&A questions, upvotes and session participations to the registered person (an answer the registered person already gave on the same slide is kept and the walk-in's is dropped), re-points the walk-in's join-code tokens so their phone continues as the registered person, stops the walk-in enrolment's link, clears needs_review, and writes audit_log (participant.link_walkin). Reports then show one row for that person.
+
+- **Auth**: Admin: `Authorization: Bearer <token>`. Roles: `super_admin`, `admin`
+- **operationId**: `linkWalkin` · mock from phase 2
+- **Body**: [`LinkWalkinRequest`](#linkwalkinrequest)
+- **Response 200**: [`LinkWalkinResponse`](#linkwalkinresponse)
+- **Errors**: `NOT_FOUND`, `CONFLICT`
+
+#### `POST /programs/{id}/participants/{participantId}/mark-reviewed`
+
+Clear a walk-in's needs_review flag and keep them as a separate walk-in. For a flagged walk-in who really is a different person. Writes audit_log (participant.mark_reviewed).
+
+- **Auth**: Admin: `Authorization: Bearer <token>`. Roles: `super_admin`, `admin`
+- **operationId**: `markReviewed` · mock from phase 2
+- **Response 200**: [`ProgramParticipant`](#programparticipant)
+- **Errors**: `NOT_FOUND`
 
 
 ### Decks
@@ -2138,7 +2270,7 @@ Response example:
 
 ```json
 {
-  "token": "AxRzoZwcy61CCcKE9wCuBxEwiDyK2kG0K7m9yJobPbs",
+  "token": "u9xkQiCADr-GOto181pLVgHZNoxX3dKVvkyjYWtQ2qI",
   "session_id": "dcb45404-9b61-4045-a535-4f36e481ba35",
   "first_name": "Vikram",
   "is_walkin": false
@@ -2814,6 +2946,23 @@ Derived (not stored): revoked > expired > opened (first_opened_at set) > sent (l
 
 Type: `not_sent` \| `sent` \| `opened` \| `expired` \| `revoked`
 
+### LinkWalkinRequest
+
+| Field | Type | Req | Notes |
+|---|---|---|---|
+| `registered_participant_id` | string (uuid) | yes | participants.id of the registered person (enrolled in the same program) this walk-in really is |
+
+### LinkWalkinResponse
+
+| Field | Type | Req | Notes |
+|---|---|---|---|
+| `moved_responses` | integer | yes | Answers moved to the registered person |
+| `dropped_duplicate_responses` | integer | yes | Walk-in answers NOT moved because the registered person had already answered the same slide (their own answer is kept). Kept in audit_log.details. |
+| `moved_qna_questions` | integer | yes |  |
+| `moved_upvotes` | integer | yes |  |
+| `merged_sessions` | integer | yes | Session participations merged into the registered person's |
+| `participant` | [ProgramParticipant](#programparticipant) | yes | The registered person's enrolment after the link |
+
 ### ListCompaniesQuery
 
 | Field | Type | Req | Notes |
@@ -3150,6 +3299,10 @@ Type: `registration` \| `walk_in`
 | `first_opened_at` | string (date-time) \| null | yes |  |
 | `wrong_person_reported_at` | string (date-time) \| null | yes |  |
 | `join_code_used_at` | string (date-time) \| null | yes | Last time this person got in through a join code instead of their link |
+| `needs_review` | boolean | yes | Walk-in flagged for an admin to check (see review_reason) |
+| `review_reason` | [ReviewReason](#reviewreason) \| null | yes |  |
+| `linked_into_participant_id` | string (uuid) \| null | yes | Set when an admin linked this walk-in to a registered participant: that person's participants.id. Answers were moved there and this enrolment's links stopped working. |
+| `linked_at` | string (date-time) \| null | yes |  |
 | `created_at` | string (date-time) | yes | ISO 8601 timestamp, UTC (e.g. 2026-12-12T09:30:00.000Z) |
 
 ### ProgramParticipantList
@@ -3352,6 +3505,12 @@ Quiz correctness is NOT included here; it arrives in ParticipantState.quiz_outco
 | `slide_id` | string (uuid) | yes | UUID |
 | `answer` | [Answer](#answer) | yes |  |
 | `client_submission_id` | string | yes | Random id made by the phone. Retries of the same submission reuse it, so a retry never counts twice. |
+
+### ReviewReason
+
+Why an enrolment needs an admin's review. shared_mobile_unclear = joined with a mobile number that matches more than one registered participant, and the typed name did not settle it.
+
+Type: `shared_mobile_unclear`
 
 ### ScalesResults
 

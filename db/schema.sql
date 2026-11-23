@@ -104,7 +104,7 @@ CREATE TABLE program_trainers (
   CONSTRAINT program_trainers_role_check CHECK (role IN ('lead', 'co_trainer'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
--- A person. Recognised across programs by the cleaned mobile number (see BACKEND-RULES.md).
+-- A person. Recognised across programs by the cleaned mobile number + name (see BACKEND-RULES.md).
 CREATE TABLE participants (
   id                        CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
   external_registration_id  VARCHAR(100) NULL,              -- person-level id from the portal, if it has one (OPEN QUESTION)
@@ -120,7 +120,7 @@ CREATE TABLE participants (
   updated_at                DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (id),
   UNIQUE KEY participants_external_registration_id_key (external_registration_id),
-  UNIQUE KEY participants_mobile_key (mobile),              -- OPEN QUESTION: shared office numbers?
+  KEY participants_mobile_idx (mobile),                     -- NOT unique: a number can be shared (office phone)
   KEY participants_company_id_idx (company_id),
   CONSTRAINT participants_company_id_fkey FOREIGN KEY (company_id) REFERENCES companies (id) ON DELETE SET NULL,
   CONSTRAINT participants_mobile_check CHECK (REGEXP_LIKE(mobile, '^[6-9][0-9]{9}$')),
@@ -141,6 +141,11 @@ CREATE TABLE program_participants (
   first_opened_at           DATETIME(3)  NULL,
   wrong_person_reported_at  DATETIME(3)  NULL,
   join_code_used_at         DATETIME(3)  NULL,
+  needs_review              BOOLEAN      NOT NULL DEFAULT FALSE,   -- walk-in for an admin to check
+  review_reason             VARCHAR(32)  NULL,                    -- shared_mobile_unclear
+  linked_into_id            CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,  -- walk-in linked into this registered enrolment
+  linked_at                 DATETIME(3)  NULL,
+  linked_by                 CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
   created_at                DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at                DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (id),
@@ -148,9 +153,15 @@ CREATE TABLE program_participants (
   UNIQUE KEY program_participants_access_token_key (access_token),
   UNIQUE KEY program_participants_registration_key (program_id, external_registration_id),  -- NULLs never clash
   KEY program_participants_participant_id_idx (participant_id),
+  KEY program_participants_needs_review_idx (program_id, needs_review),
+  KEY program_participants_linked_into_id_idx (linked_into_id),
+  KEY program_participants_linked_by_idx (linked_by),
   CONSTRAINT program_participants_program_id_fkey FOREIGN KEY (program_id) REFERENCES programs (id) ON DELETE CASCADE,
   CONSTRAINT program_participants_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES participants (id) ON DELETE RESTRICT,
-  CONSTRAINT program_participants_source_check CHECK (enrolment_source IN ('registration', 'walk_in'))
+  CONSTRAINT program_participants_linked_into_id_fkey FOREIGN KEY (linked_into_id) REFERENCES program_participants (id) ON DELETE SET NULL,
+  CONSTRAINT program_participants_linked_by_fkey FOREIGN KEY (linked_by) REFERENCES admin_users (id) ON DELETE SET NULL,
+  CONSTRAINT program_participants_source_check CHECK (enrolment_source IN ('registration', 'walk_in')),
+  CONSTRAINT program_participants_review_reason_check CHECK (review_reason IS NULL OR review_reason IN ('shared_mobile_unclear'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Tokens replaced by "regenerate link", so an old link answers TOKEN_REVOKED instead of TOKEN_INVALID.
@@ -300,6 +311,7 @@ CREATE TABLE join_tokens (
   session_id              CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   name_entered            VARCHAR(160) NOT NULL,             -- what the person typed
   mobile_entered          VARCHAR(30)  NOT NULL,             -- raw input, before cleaning
+  match_method            VARCHAR(20)  NOT NULL,             -- mobile | mobile_and_name | walk_in | needs_review
   ip                      VARCHAR(45)  NULL,                 -- IPv4 or IPv6 text
   user_agent              VARCHAR(500) NULL,
   expires_at              DATETIME(3)  NOT NULL,
@@ -310,7 +322,8 @@ CREATE TABLE join_tokens (
   KEY join_tokens_program_participant_id_idx (program_participant_id),
   KEY join_tokens_session_id_idx (session_id),
   CONSTRAINT join_tokens_pp_fkey FOREIGN KEY (program_participant_id) REFERENCES program_participants (id) ON DELETE CASCADE,
-  CONSTRAINT join_tokens_session_id_fkey FOREIGN KEY (session_id) REFERENCES sessions (id) ON DELETE CASCADE
+  CONSTRAINT join_tokens_session_id_fkey FOREIGN KEY (session_id) REFERENCES sessions (id) ON DELETE CASCADE,
+  CONSTRAINT join_tokens_match_method_check CHECK (match_method IN ('mobile', 'mobile_and_name', 'walk_in', 'needs_review'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Live state of each slide within a session (reveal, lock, quiz timer).
