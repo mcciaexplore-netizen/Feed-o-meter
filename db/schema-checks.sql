@@ -1,61 +1,114 @@
--- Behaviour checks for db/schema.sql. Run on an EMPTY database after loading the schema:
---   psql -d pulse_test -f db/schema.sql && psql -d pulse_test -f db/schema-checks.sql
--- Each '--- expect ERROR' line must be followed by the named constraint error; '--- expect OK' must not error.
+-- Behaviour checks for db/schema.sql (MySQL 8). Run on an EMPTY database after loading the schema:
+--   mysql -u root -e "CREATE DATABASE pulse_test CHARACTER SET utf8mb4"
+--   mysql -u root pulse_test < db/schema.sql
+--   mysql -u root --force --unbuffered pulse_test < db/schema-checks.sql
+-- Each "expect ERROR" line must be followed by the named constraint error; "expect OK" must not error.
+SET NAMES utf8mb4;
+SET time_zone = '+00:00';
 
-\set ON_ERROR_STOP 0
-\set QUIET 1
--- seed minimal data
-insert into admin_users(id,name,email,role) values ('00000000-0000-4000-a000-000000000001','Admin','Admin@MCCIA.test','super_admin');
-insert into companies(id,name) values ('00000000-0000-4000-a000-000000000002','ABC Pvt Ltd');
-insert into trainers(id,name) values ('00000000-0000-4000-a000-000000000003','Kavita Rane');
-insert into programs(id,title,company_id,start_date,end_date,created_by) values ('00000000-0000-4000-a000-000000000004','Effective Communication','00000000-0000-4000-a000-000000000002','2026-12-12','2026-12-13','00000000-0000-4000-a000-000000000001');
-insert into program_trainers values ('00000000-0000-4000-a000-000000000004','00000000-0000-4000-a000-000000000003','lead');
-insert into participants(id,full_name,mobile,company_id) values ('00000000-0000-4000-a000-000000000005','Rahul Sharma','9876543210','00000000-0000-4000-a000-000000000002'),('00000000-0000-4000-a000-000000000006','Priya Kulkarni','9876543211','00000000-0000-4000-a000-000000000002');
-insert into program_participants(program_id,participant_id,external_registration_id,access_token) values ('00000000-0000-4000-a000-000000000004','00000000-0000-4000-a000-000000000005','REG-1','tokA'),('00000000-0000-4000-a000-000000000004','00000000-0000-4000-a000-000000000006','REG-2','tokB');
-insert into decks(id,title) values ('00000000-0000-4000-a000-000000000007','Quiz copy'),('00000000-0000-4000-a000-000000000008','Second copy');
-insert into slides(id,deck_id,position,type,title,time_limit_sec) values ('00000000-0000-4000-a000-000000000009','00000000-0000-4000-a000-000000000007',0,'quiz_select','Q1',20),('00000000-0000-4000-a000-000000000010','00000000-0000-4000-a000-000000000007',1,'scales','Rate',null);
-insert into slide_options(id,slide_id,position,label,is_correct) values ('00000000-0000-4000-a000-000000000011','00000000-0000-4000-a000-000000000009',0,'A',true),('00000000-0000-4000-a000-000000000012','00000000-0000-4000-a000-000000000009',1,'B',false);
-insert into slide_options(id,slide_id,position,label,kind) values ('00000000-0000-4000-a000-000000000013','00000000-0000-4000-a000-000000000010',0,'Clarity','statement');
-insert into sessions(id,program_id,deck_id,title,join_code,pace_mode,status) values ('00000000-0000-4000-a000-000000000014','00000000-0000-4000-a000-000000000004','00000000-0000-4000-a000-000000000007','Final Quiz','123456','presenter','live');
-insert into responses(id,session_id,slide_id,participant_id,answer,is_correct,points_awarded,response_time_ms) values ('00000000-0000-4000-a000-000000000015','00000000-0000-4000-a000-000000000014','00000000-0000-4000-a000-000000000009','00000000-0000-4000-a000-000000000005','{"option_ids":["00000000-0000-4000-a000-000000000011"]}',true,875,5000);
-insert into response_items(response_id,slide_option_id) values ('00000000-0000-4000-a000-000000000015','00000000-0000-4000-a000-000000000011');
-insert into responses(id,session_id,slide_id,participant_id,answer) values ('00000000-0000-4000-a000-000000000016','00000000-0000-4000-a000-000000000014','00000000-0000-4000-a000-000000000010','00000000-0000-4000-a000-000000000005','{"ratings":{"00000000-0000-4000-a000-000000000013":4}}'),('00000000-0000-4000-a000-000000000017','00000000-0000-4000-a000-000000000014','00000000-0000-4000-a000-000000000010','00000000-0000-4000-a000-000000000006','{"ratings":{"00000000-0000-4000-a000-000000000013":5}}');
-insert into response_items(response_id,slide_option_id,value_number) values ('00000000-0000-4000-a000-000000000016','00000000-0000-4000-a000-000000000013',4),('00000000-0000-4000-a000-000000000017','00000000-0000-4000-a000-000000000013',5);
-\echo 'seed rows inserted'
+-- ---------- seed minimal data ----------
+INSERT INTO admin_users (id, name, email, role) VALUES ('00000000-0000-4000-a000-000000000001', 'Admin', 'Admin@MCCIA.test', 'super_admin');
+INSERT INTO companies (id, name) VALUES ('00000000-0000-4000-a000-000000000002', 'ABC Pvt Ltd');
+INSERT INTO trainers (id, name, expertise) VALUES ('00000000-0000-4000-a000-000000000003', 'Kavita Rane', JSON_ARRAY('Communication'));
+INSERT INTO programs (id, title, company_id, start_date, end_date, created_by) VALUES ('00000000-0000-4000-a000-000000000004', 'Effective Communication', '00000000-0000-4000-a000-000000000002', '2026-12-12', '2026-12-13', '00000000-0000-4000-a000-000000000001');
+INSERT INTO program_trainers VALUES ('00000000-0000-4000-a000-000000000004', '00000000-0000-4000-a000-000000000003', 'lead');
+INSERT INTO participants (id, full_name, mobile, company_id) VALUES
+  ('00000000-0000-4000-a000-000000000005', 'Rahul Sharma', '9876543210', '00000000-0000-4000-a000-000000000002'),
+  ('00000000-0000-4000-a000-000000000006', 'प्रिया कुलकर्णी', '9876543211', '00000000-0000-4000-a000-000000000002');
+INSERT INTO program_participants (program_id, participant_id, external_registration_id, access_token) VALUES
+  ('00000000-0000-4000-a000-000000000004', '00000000-0000-4000-a000-000000000005', 'REG-1', 'AbCdEf_token-1'),
+  ('00000000-0000-4000-a000-000000000004', '00000000-0000-4000-a000-000000000006', 'REG-2', 'tokB');
+INSERT INTO decks (id, title) VALUES ('00000000-0000-4000-a000-000000000007', 'Quiz copy'), ('00000000-0000-4000-a000-000000000008', 'Second copy');
+INSERT INTO slides (id, deck_id, position, type, title, time_limit_sec) VALUES
+  ('00000000-0000-4000-a000-000000000009', '00000000-0000-4000-a000-000000000007', 0, 'quiz_select', 'Q1', 20),
+  ('00000000-0000-4000-a000-000000000010', '00000000-0000-4000-a000-000000000007', 1, 'scales', 'सत्राचे मूल्यांकन करा', NULL);
+INSERT INTO slide_options (id, slide_id, position, label, is_correct) VALUES
+  ('00000000-0000-4000-a000-000000000011', '00000000-0000-4000-a000-000000000009', 0, 'A', TRUE),
+  ('00000000-0000-4000-a000-000000000012', '00000000-0000-4000-a000-000000000009', 1, 'B', FALSE);
+INSERT INTO slide_options (id, slide_id, position, label, kind) VALUES ('00000000-0000-4000-a000-000000000013', '00000000-0000-4000-a000-000000000010', 0, 'Clarity', 'statement');
+INSERT INTO sessions (id, program_id, deck_id, title, join_code, pace_mode, status) VALUES ('00000000-0000-4000-a000-000000000014', '00000000-0000-4000-a000-000000000004', '00000000-0000-4000-a000-000000000007', 'Final Quiz', '123456', 'presenter', 'live');
+INSERT INTO responses (id, session_id, slide_id, participant_id, answer, is_correct, points_awarded, response_time_ms) VALUES ('00000000-0000-4000-a000-000000000015', '00000000-0000-4000-a000-000000000014', '00000000-0000-4000-a000-000000000009', '00000000-0000-4000-a000-000000000005', JSON_OBJECT('option_ids', JSON_ARRAY('00000000-0000-4000-a000-000000000011')), TRUE, 875, 5000);
+INSERT INTO response_items (response_id, slide_option_id) VALUES ('00000000-0000-4000-a000-000000000015', '00000000-0000-4000-a000-000000000011');
+INSERT INTO responses (id, session_id, slide_id, participant_id, answer) VALUES
+  ('00000000-0000-4000-a000-000000000016', '00000000-0000-4000-a000-000000000014', '00000000-0000-4000-a000-000000000010', '00000000-0000-4000-a000-000000000005', '{"ratings": {"00000000-0000-4000-a000-000000000013": 4}}'),
+  ('00000000-0000-4000-a000-000000000017', '00000000-0000-4000-a000-000000000014', '00000000-0000-4000-a000-000000000010', '00000000-0000-4000-a000-000000000006', '{"ratings": {"00000000-0000-4000-a000-000000000013": 5}}');
+INSERT INTO response_items (response_id, slide_option_id, value_number) VALUES
+  ('00000000-0000-4000-a000-000000000016', '00000000-0000-4000-a000-000000000013', 4),
+  ('00000000-0000-4000-a000-000000000017', '00000000-0000-4000-a000-000000000013', 5);
+SELECT 'seed rows inserted' AS `check`;
 
-\echo '--- expect ERROR: duplicate admin email (case-insensitive)'
-insert into admin_users(name,email) values ('X','admin@mccia.test');
-\echo '--- expect ERROR: mobile not clean'
-insert into participants(full_name,mobile) values ('X','+919876543');
-\echo '--- expect ERROR: same mobile twice'
-insert into participants(full_name,mobile) values ('X','9876543210');
-\echo '--- expect ERROR: end before start'
-insert into programs(title,company_id,start_date,end_date) values ('X','00000000-0000-4000-a000-000000000002','2026-12-13','2026-12-12');
-\echo '--- expect ERROR: second response on same slide'
-insert into responses(session_id,slide_id,participant_id,answer) values ('00000000-0000-4000-a000-000000000014','00000000-0000-4000-a000-000000000009','00000000-0000-4000-a000-000000000005','{}');
-\echo '--- expect ERROR: join code reused while first session is live'
-insert into sessions(program_id,deck_id,title,join_code,pace_mode) values ('00000000-0000-4000-a000-000000000004','00000000-0000-4000-a000-000000000008','Other','123456','audience');
-\echo '--- expect OK: join code reusable after first session closes'
-update sessions set status='closed' where id='00000000-0000-4000-a000-000000000014';
-insert into sessions(program_id,deck_id,title,join_code,pace_mode) values ('00000000-0000-4000-a000-000000000004','00000000-0000-4000-a000-000000000008','Other','123456','audience');
-\echo '--- expect ERROR: duplicate registration id in program'
-insert into participants(id,full_name,mobile) values ('00000000-0000-4000-a000-000000000020','Amit Patil','9876543299');
-insert into program_participants(program_id,participant_id,external_registration_id,access_token) values ('00000000-0000-4000-a000-000000000004','00000000-0000-4000-a000-000000000020','REG-1','tokC');
-\echo '--- expect ERROR: time limit out of range'
-insert into slides(deck_id,position,type,time_limit_sec) values ('00000000-0000-4000-a000-000000000008',0,'quiz_select',200);
-\echo '--- expect OK: swap slide positions inside a transaction (deferred unique)'
-begin;
-update slides set position = 1 where id='00000000-0000-4000-a000-000000000009';
-update slides set position = 0 where id='00000000-0000-4000-a000-000000000010';
-commit;
-select title, position from slides where deck_id='00000000-0000-4000-a000-000000000007' order by position;
-\echo '--- expect: updated_at trigger moves'
-select pg_sleep(0.02) \g /dev/null
-update companies set city='Pune' returning (updated_at > created_at) as updated_at_moved;
-\echo '--- sample report: average rating per statement + who answered'
-select so.label, round(avg(ri.value_number),2) as average, count(*) as answers
-from response_items ri join slide_options so on so.id = ri.slide_option_id join responses r on r.id = ri.response_id
-where r.session_id='00000000-0000-4000-a000-000000000014' and so.kind='statement' group by so.label;
-select p.full_name, p.mobile, c.name as company, r.points_awarded from responses r join participants p on p.id=r.participant_id left join companies c on c.id=p.company_id where r.slide_id='00000000-0000-4000-a000-000000000009';
-\echo '--- explain: lookup by access token uses index'
-explain (costs off) select * from program_participants where access_token='tokA';
+SELECT '--- expect ERROR: duplicate admin email (case-insensitive collation)' AS `check`;
+INSERT INTO admin_users (name, email) VALUES ('X', 'admin@mccia.test');
+SELECT '--- expect ERROR: role not in the list (CHECK)' AS `check`;
+INSERT INTO admin_users (name, email, role) VALUES ('X', 'x@mccia.test', 'owner');
+SELECT '--- expect ERROR: mobile not clean' AS `check`;
+INSERT INTO participants (full_name, mobile) VALUES ('X', '+919876543');
+SELECT '--- expect ERROR: same mobile twice' AS `check`;
+INSERT INTO participants (full_name, mobile) VALUES ('X', '9876543210');
+SELECT '--- expect ERROR: end before start' AS `check`;
+INSERT INTO programs (title, company_id, start_date, end_date) VALUES ('X', '00000000-0000-4000-a000-000000000002', '2026-12-13', '2026-12-12');
+SELECT '--- expect ERROR: second response on same slide' AS `check`;
+INSERT INTO responses (session_id, slide_id, participant_id, answer) VALUES ('00000000-0000-4000-a000-000000000014', '00000000-0000-4000-a000-000000000009', '00000000-0000-4000-a000-000000000005', '{}');
+SELECT '--- expect ERROR: unknown slide type (CHECK)' AS `check`;
+INSERT INTO slides (deck_id, position, type) VALUES ('00000000-0000-4000-a000-000000000008', 0, 'poll');
+SELECT '--- expect ERROR: settings must be a JSON object' AS `check`;
+INSERT INTO slides (deck_id, position, type, settings) VALUES ('00000000-0000-4000-a000-000000000008', 0, 'heading', JSON_ARRAY(1));
+SELECT '--- expect ERROR: time limit out of range' AS `check`;
+INSERT INTO slides (deck_id, position, type, time_limit_sec) VALUES ('00000000-0000-4000-a000-000000000008', 0, 'quiz_select', 200);
+SELECT '--- expect ERROR: join code reused while the first session is live (generated column + unique index)' AS `check`;
+INSERT INTO sessions (program_id, deck_id, title, join_code, pace_mode) VALUES ('00000000-0000-4000-a000-000000000004', '00000000-0000-4000-a000-000000000008', 'Other', '123456', 'audience');
+SELECT '--- expect OK: join code reusable after the first session closes' AS `check`;
+UPDATE sessions SET status = 'closed' WHERE id = '00000000-0000-4000-a000-000000000014';
+INSERT INTO sessions (program_id, deck_id, title, join_code, pace_mode) VALUES ('00000000-0000-4000-a000-000000000004', '00000000-0000-4000-a000-000000000008', 'Other', '123456', 'audience');
+SELECT title, status, join_code, open_join_code FROM sessions ORDER BY title;
+SELECT '--- expect ERROR: reopening the closed session while its code is taken' AS `check`;
+UPDATE sessions SET status = 'live' WHERE id = '00000000-0000-4000-a000-000000000014';
+SELECT '--- expect ERROR: duplicate registration id in program' AS `check`;
+INSERT INTO participants (id, full_name, mobile) VALUES ('00000000-0000-4000-a000-000000000020', 'Amit Patil', '9876543299');
+INSERT INTO program_participants (program_id, participant_id, external_registration_id, access_token) VALUES ('00000000-0000-4000-a000-000000000004', '00000000-0000-4000-a000-000000000020', 'REG-1', 'tokC');
+SELECT '--- expect OK: two enrolments without registration id (NULLs do not clash)' AS `check`;
+INSERT INTO program_participants (program_id, participant_id, access_token) VALUES ('00000000-0000-4000-a000-000000000004', '00000000-0000-4000-a000-000000000020', 'tokD');
+
+SELECT '--- tokens match exactly: only the exact-case token finds Rahul' AS `check`;
+SELECT access_token, (SELECT COUNT(*) FROM program_participants WHERE access_token = 'abcdef_TOKEN-1') AS wrong_case_matches,
+       (SELECT COUNT(*) FROM program_participants WHERE access_token = 'AbCdEf_token-1') AS exact_matches
+FROM program_participants WHERE participant_id = '00000000-0000-4000-a000-000000000005';
+SELECT '--- expect OK: tokens differing only by case are different tokens' AS `check`;
+INSERT INTO participants (id, full_name, mobile) VALUES ('00000000-0000-4000-a000-000000000021', 'Sneha Joshi', '9876543298');
+INSERT INTO program_participants (program_id, participant_id, access_token) VALUES ('00000000-0000-4000-a000-000000000004', '00000000-0000-4000-a000-000000000021', 'abcdef_TOKEN-1');
+
+SELECT '--- Hindi and Marathi text round-trips' AS `check`;
+SELECT full_name, CHAR_LENGTH(full_name) AS chars FROM participants WHERE id = '00000000-0000-4000-a000-000000000006';
+SELECT title FROM slides WHERE id = '00000000-0000-4000-a000-000000000010';
+
+SELECT '--- expect OK: reorder slides in two steps (unique position, no deferred constraints in MySQL)' AS `check`;
+START TRANSACTION;
+UPDATE slides SET position = position + 1000 WHERE deck_id = '00000000-0000-4000-a000-000000000007';
+UPDATE slides SET position = 1 WHERE id = '00000000-0000-4000-a000-000000000009';
+UPDATE slides SET position = 0 WHERE id = '00000000-0000-4000-a000-000000000010';
+COMMIT;
+SELECT title, position FROM slides WHERE deck_id = '00000000-0000-4000-a000-000000000007' ORDER BY position;
+
+SELECT '--- defaults: UUID id, JSON defaults, UTC timestamps' AS `check`;
+INSERT INTO decks (title) VALUES ('Defaults deck');
+SELECT CHAR_LENGTH(id) AS id_len, theme, created_at, TIMESTAMPDIFF(SECOND, created_at, UTC_TIMESTAMP(3)) BETWEEN 0 AND 5 AS created_at_is_utc FROM decks WHERE title = 'Defaults deck';
+
+SELECT '--- updated_at moves on update (ON UPDATE CURRENT_TIMESTAMP)' AS `check`;
+DO SLEEP(0.02);
+UPDATE companies SET city = 'Pune' WHERE id = '00000000-0000-4000-a000-000000000002';
+SELECT updated_at > created_at AS updated_at_moved FROM companies WHERE id = '00000000-0000-4000-a000-000000000002';
+
+SELECT '--- sample report: average rating per statement, and who answered' AS `check`;
+SELECT so.label, ROUND(AVG(ri.value_number), 2) AS average, COUNT(*) AS answers
+FROM response_items ri
+JOIN responses r ON r.id = ri.response_id
+JOIN slide_options so ON so.id = ri.slide_option_id
+WHERE r.session_id = '00000000-0000-4000-a000-000000000014' AND so.kind = 'statement'
+GROUP BY so.slide_id, so.position, so.label;
+SELECT p.full_name, p.mobile, c.name AS company, r.points_awarded
+FROM responses r JOIN participants p ON p.id = r.participant_id LEFT JOIN companies c ON c.id = p.company_id
+WHERE r.slide_id = '00000000-0000-4000-a000-000000000009';
+
+SELECT '--- lookups use indexes' AS `check`;
+EXPLAIN FORMAT=TREE SELECT * FROM program_participants WHERE access_token = 'AbCdEf_token-1';
+EXPLAIN FORMAT=TREE SELECT id FROM sessions WHERE open_join_code = '123456';

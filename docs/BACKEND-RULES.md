@@ -113,7 +113,7 @@ Reports flag every participation where a join code was used (`join_code_used`), 
 
 ## 6. Quiz timing and scoring
 
-- `start_quiz` sets `quiz_started_at = now()` and `quiz_ends_at = now() + time_limit_sec`.
+- `start_quiz` sets `quiz_started_at = UTC_TIMESTAMP(3)` and `quiz_ends_at = quiz_started_at + time_limit_sec` (in MySQL: `DATE_ADD(UTC_TIMESTAMP(3), INTERVAL ? SECOND)`).
 - Starting an already-running quiz does nothing. Starting an ended one restarts it **only** after `reset_slide`.
 - Before the start → `QUIZ_NOT_STARTED`.
 - Accept an answer only if it is **received by `quiz_ends_at + 1 second`** (1 s grace for network delay). Later → `QUIZ_TIME_UP`. Use the server clock, never a time sent by the phone.
@@ -132,7 +132,7 @@ Reports flag every participation where a join code was used (`join_code_used`), 
   ```
 
   For example, with a 20 s limit, an answer at 5 s scores 875, at 10 s 750, at 20 s or in the grace second 500, and an instant answer 1000. Reference and tests: `src/lib/rules/scoring.ts`.
-- Use **JavaScript-style rounding**: halves round up, so 667.5 becomes 668. In PostgreSQL, `round(numeric)` rounds halves away from zero, which is the same for positive numbers.
+- Use **JavaScript-style rounding**: halves round up, so 667.5 becomes 668. Calculate points in your application code. If you calculate them in MySQL, use exact `DECIMAL` arithmetic: `ROUND()` rounds halves away from zero for exact values (the same for positive numbers), but for `DOUBLE`/`FLOAT` values it uses the platform's rounding (often round-half-to-even), so `ROUND(666.5e0)` gives 666 where the formula needs 667 (checked on MySQL 8.4).
 - **Do not reveal correctness early**:
   - The submit response never says whether the answer was right.
   - `is_correct` on options, `accepted_answer` options and `correct_value` are **never** sent to phones.
@@ -165,7 +165,7 @@ Speaker notes and correct answers are admin-only (`GET /decks/{id}`, `/live`).
 - Join code: 6 random digits, unique among sessions whose status is not `closed`. Retry on collision.
 - Do not let a deck be deleted while a session uses it (`DECK_HAS_SESSIONS`).
 - Editing slides of a session that already has responses is allowed for content and wording. Changing the **type** or **removing options** that have responses should be refused with `CONFLICT`.
-- `PUT /decks/{id}/slides/order` must contain every slide id of the deck exactly once. Positions are unique but deferrable, so update them inside one transaction.
+- `PUT /decks/{id}/slides/order` must contain every slide id of the deck exactly once. Positions are unique and MySQL cannot defer the check, so update them inside one transaction in two steps: first move every slide of the deck out of the way (`position = position + 1000`), then set the final positions. The same applies to `slide_options` when options are reordered.
 
 ## 9. Registration portal sync
 
@@ -186,8 +186,10 @@ See [REGISTRATION-PORTAL-INTEGRATION.md](REGISTRATION-PORTAL-INTEGRATION.md). In
 
 ## 11. Timestamps and clocks
 
-- Every response that drives a countdown includes `server_now` (`live`, `participant-state`), so phones can correct their clock. Use the same clock for `server_now`, `quiz_started_at` and `quiz_ends_at`. In a multi-server setup, use the database clock (`now()`), not each server's own time.
+- Every response that drives a countdown includes `server_now` (`live`, `participant-state`), so phones can correct their clock. Use the same clock for `server_now`, `quiz_started_at` and `quiz_ends_at`. In a multi-server setup, use the database clock (`UTC_TIMESTAMP(3)`), not each server's own time.
 - Return all timestamps in ISO 8601 UTC with milliseconds (`2026-12-12T09:30:00.000Z`).
+- **MySQL stores `DATETIME(3)` without a time zone.** Every connection must use UTC (`SET time_zone = '+00:00'`, or the driver setting, e.g. `timezone: 'Z'` in mysql2), and every value written must be UTC. Otherwise `CURRENT_TIMESTAMP(3)` defaults and driver conversions silently store IST, and quiz timers and reports are off by 5 h 30 min. Convert to IST only for display.
+- Return booleans as JSON `true`/`false`, not MySQL's `1`/`0`, and JSON columns as objects, not strings.
 
 ## 12. Audit log
 

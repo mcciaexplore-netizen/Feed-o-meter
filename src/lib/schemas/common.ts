@@ -26,7 +26,7 @@ export const CleanMobile = z
   .regex(/^[6-9]\d{9}$/, "Mobile must be a 10 digit Indian mobile number")
   .meta({ description: "Clean 10-digit Indian mobile number (no +91, no leading 0, no spaces)" });
 
-// ---------- Enums (same names as the PostgreSQL enums in db/schema.sql) ----------
+// ---------- Value lists (same values as the CHECK constraints in db/schema.sql) ----------
 
 export const AdminRole = named("AdminRole", z.enum(["super_admin", "admin", "presenter"]));
 export type AdminRole = z.infer<typeof AdminRole>;

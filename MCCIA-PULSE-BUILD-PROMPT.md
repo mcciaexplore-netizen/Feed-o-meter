@@ -4,7 +4,7 @@
 
 ## Quick settings (edit before you start if needed)
 - App name: **MCCIA Pulse**
-- Database for the schema we hand over: **PostgreSQL**
+- Database for the schema we hand over: **MySQL 8** (InnoDB, utf8mb4)
 - ID field our registration portal uses for each registered participant: **registration_id**
 - Hosting: **Vercel** (frontend), code on GitHub
 - My machine: **Windows, PowerShell in the VS Code terminal**. Every command you run or give me must work in PowerShell.
@@ -180,7 +180,7 @@ Required or optional (self-paced), show results on phones after voting, hide res
 
 Create these in `/docs`. They must match what the frontend and mock API actually do. Update them whenever the code changes.
 
-1. `docs/DATABASE-SCHEMA.md` + `db/schema.sql` (PostgreSQL): every table, column, type, primary key, foreign key, unique constraint, index and enum, with a one-line purpose for each table and column. Include an ER diagram in Mermaid.
+1. `docs/DATABASE-SCHEMA.md` + `db/schema.sql` (MySQL 8): every table, column, type, primary key, foreign key, unique constraint, index and enum, with a one-line purpose for each table and column. Include an ER diagram in Mermaid.
 2. `docs/API-CONTRACT.md` + `docs/openapi.yaml` (OpenAPI 3.1): every endpoint with method, path, who can call it, request body, response body, example JSON and error codes.
 3. `docs/REALTIME-EVENTS.md`: WebSocket connection, channels, events and payloads, plus the polling endpoint used as fallback.
 4. `docs/REGISTRATION-PORTAL-INTEGRATION.md`: how tokens are created, link formats, how the portal gets the links to send, a sample WhatsApp message, token expiry and revoking.

@@ -1,5 +1,5 @@
 /**
- * Mock database. Row types mirror the PostgreSQL tables in db/schema.sql one to one
+ * Mock database. Row types mirror the MySQL tables in db/schema.sql one to one
  * (same table and column names), so the mock behaves like the real backend will.
  */
 import type {

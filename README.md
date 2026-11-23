@@ -80,18 +80,27 @@ If the phone cannot connect:
 | `npm run build` | Production build |
 | `npm run check` | typecheck + lint + test + build |
 
-### Check the database schema (optional, needs PostgreSQL)
+### Check the database schema (optional, needs MySQL 8.0.16+)
 
-PowerShell:
+PowerShell (`cmd /c` is needed because PowerShell does not support `<` redirection):
 
 ```powershell
-createdb pulse_test
-psql -d pulse_test -v ON_ERROR_STOP=1 -f db/schema.sql
-psql -d pulse_test -f db/schema-checks.sql
-dropdb pulse_test
+mysql -u root -p -e "CREATE DATABASE pulse_test CHARACTER SET utf8mb4"
+cmd /c "mysql -u root -p pulse_test < db\schema.sql"
+cmd /c "mysql -u root -p --force --unbuffered -t pulse_test < db\schema-checks.sql"
+mysql -u root -p -e "DROP DATABASE pulse_test"
 ```
 
-Mac: the same commands work in Terminal.
+Mac:
+
+```bash
+mysql -u root -p -e "CREATE DATABASE pulse_test CHARACTER SET utf8mb4"
+mysql -u root -p pulse_test < db/schema.sql
+mysql -u root -p --force --unbuffered -t pulse_test < db/schema-checks.sql
+mysql -u root -p -e "DROP DATABASE pulse_test"
+```
+
+Every line under an "expect ERROR" heading should show the named constraint error; every "expect OK" should not.
 
 ## Environment variables
 
@@ -133,7 +142,7 @@ src/
     i18n/                 all participant-facing text (add Hindi/Marathi here)
     slides/defaults.ts    default content for each slide type
   mock/                   mock backend: store, seed data, handlers
-db/schema.sql             PostgreSQL schema
+db/schema.sql             MySQL 8 schema (+ schema-checks.sql)
 docs/                     handover docs
 scripts/                  doc generator, mock smoke test
 ```

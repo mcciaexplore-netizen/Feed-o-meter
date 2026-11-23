@@ -1,6 +1,6 @@
-# MCCIA Pulse: database schema
+# MCCIA Pulse: database schema (MySQL 8)
 
-The SQL is in [`db/schema.sql`](../db/schema.sql) (PostgreSQL 14+). It has been loaded and checked on PostgreSQL 15. [`db/schema-checks.sql`](../db/schema-checks.sql) inserts sample rows and confirms each constraint does its job.
+The SQL is in [`db/schema.sql`](../db/schema.sql). It needs MySQL 8.0.16 or newer (for CHECK constraints and expression defaults), and has been loaded and tested on MySQL 8.4. [`db/schema-checks.sql`](../db/schema-checks.sql) inserts sample rows and confirms each constraint does its job, including case-sensitive tokens and Hindi/Marathi text.
 
 The frontend's mock backend (`src/mock/db.ts`) uses the same table and column names, so what you see in the mock is what this schema stores.
 
@@ -16,13 +16,25 @@ Related: [API-CONTRACT.md](API-CONTRACT.md) (what the API returns), [BACKEND-RUL
 2. **Can two registered people share a mobile number** (an office landline or a shared phone)? The schema makes `participants.mobile` unique, so each number is one person. If sharing happens, we need a different matching rule; tell us before building `participants`.
 3. **Admin login**: should tokens be stored in a table (opaque tokens, easy to revoke) or be signed JWTs? Either works with the contract. Login code in the frontend sits in one module so it can later move to MCCIA App Hub SSO.
 
-## Conventions
+## MySQL notes (read first)
 
-- Primary keys are `uuid` with `DEFAULT gen_random_uuid()`.
-- Times are `timestamptz` (stored in UTC; the frontend shows them in IST). Program start and end dates are `date`.
-- JSON columns are `jsonb`. Their shapes are listed under [Slide JSON](#slide-json).
-- `updated_at` is kept current by the `set_updated_at()` trigger.
-- Mobile numbers are stored **clean**: exactly 10 digits, starting with 6 to 9, with no `+91`, no leading 0, no spaces or dashes. A `CHECK` constraint enforces this. The cleaning rule is in BACKEND-RULES.md.
+| Topic | What the schema does | What your code must do |
+|---|---|---|
+| Engine and text | Every table is InnoDB, `utf8mb4` with `utf8mb4_0900_ai_ci`, so Hindi, Marathi and emoji are stored correctly | Connect with `charset=utf8mb4` (`SET NAMES utf8mb4`). Plain `utf8` (utf8mb3) breaks some characters |
+| IDs | UUID strings in `CHAR(36) CHARACTER SET ascii COLLATE ascii_bin`, `DEFAULT (UUID())`. ASCII keeps keys small (36 bytes instead of 144); binary collation compares exactly | Generate UUIDs in your code or let the default fill them. Send them as lowercase strings, as the API does |
+| Dates and times | `DATETIME(3)` (milliseconds), **always UTC**. `DATE` for program start and end dates | **Set the connection time zone to UTC** (`SET time_zone = '+00:00'`, or the driver option, e.g. `timezone: 'Z'` in mysql2). `DATETIME` does not convert time zones, and `CURRENT_TIMESTAMP(3)` uses the session time zone, so an IST connection would silently store IST. Use `UTC_TIMESTAMP(3)` in queries. The app converts to IST for display |
+| JSON | MySQL `JSON` type for `settings`, `answer`, `meta`, `theme`, `details` and `expertise`. Defaults use `(JSON_OBJECT())` / `(JSON_ARRAY())`. CHECKs ensure `settings` is an object and `expertise` an array | Read with `->>` / `JSON_EXTRACT`. Do the heavier reporting through `response_items` (plain columns), not JSON |
+| Fixed lists (status, role, slide type …) | **`VARCHAR` + `CHECK (col IN (...))`**, not `ENUM` | Adding a value means updating the CHECK (one `ALTER TABLE`). We chose this over ENUM because ENUM sorts by position rather than text, stores `''` for unknown values in non-strict SQL mode, and reordering it is error-prone. The API strings are stored as they are |
+| Yes/no | `BOOLEAN` (stored as `TINYINT(1)`) | Map 0/1 to `false`/`true` in API responses (the frontend expects JSON booleans) |
+| Tokens | `access_token` and `join_tokens.token` use `utf8mb4_bin`, so `AbC` ≠ `abc`. Tested | Never compare tokens with a case-insensitive collation or `LOWER()` |
+| Emails, names | Case-insensitive collation: `UNIQUE` on `admin_users.email` and `companies.name` is case-insensitive without extra code | |
+| Join code unique among open sessions | MySQL has no partial indexes. A **generated column** `sessions.open_join_code` = `join_code` while `status <> 'closed'`, otherwise `NULL`, with a `UNIQUE` index on it. Many NULLs are allowed, so closed sessions never clash | On reopen, if the old code is taken by an open session, the update fails with a duplicate error; generate a new code first (BACKEND-RULES §4). Never write to `open_join_code` |
+| Unique with NULL | `UNIQUE (program_id, external_registration_id)` allows any number of rows with NULL | |
+| Reordering slides | `UNIQUE (deck_id, position)` cannot be deferred in MySQL | Reorder in one transaction in two steps: first `position = position + 1000` for the deck, then set the final positions. Same for `slide_options` |
+| `updated_at` | `ON UPDATE CURRENT_TIMESTAMP(3)`, so no triggers are needed | It only changes when a value actually changes |
+| IP addresses | `VARCHAR(45)` (fits IPv6 text) | |
+| Numbers in answers | `response_items.value_number` is `DECIMAL(15,4)` | Ratings, points and guesses fit; round in your code (BACKEND-RULES §6) |
+| CHECK and foreign keys | MySQL does not allow CHECK constraints on columns that have `ON DELETE SET NULL/CASCADE`, so none do | |
 
 ## ER diagram
 
@@ -58,32 +70,35 @@ erDiagram
   participants ||--o{ qna_upvotes : ""
   sessions ||--o{ join_tokens : "issued for"
 
-  programs { uuid id PK; text external_program_id UK; uuid company_id FK; date start_date; date end_date; program_status status }
-  participants { uuid id PK; text external_registration_id UK; char10 mobile UK; text full_name; participant_source source }
-  program_participants { uuid id PK; uuid program_id FK; uuid participant_id FK; text external_registration_id; text access_token UK }
-  sessions { uuid id PK; uuid program_id FK; uuid deck_id FK; char6 join_code; pace_mode pace_mode; session_status status }
-  responses { uuid id PK; uuid session_id FK; uuid slide_id FK; uuid participant_id FK; jsonb answer; int points_awarded }
+  programs { char36 id PK; varchar external_program_id UK; char36 company_id FK; date start_date; date end_date; varchar status }
+  participants { char36 id PK; varchar external_registration_id UK; char10 mobile UK; varchar full_name; varchar source }
+  program_participants { char36 id PK; char36 program_id FK; char36 participant_id FK; varchar external_registration_id; varchar access_token UK }
+  sessions { char36 id PK; char36 program_id FK; char36 deck_id FK; char6 join_code; char6 open_join_code UK; varchar status }
+  responses { char36 id PK; char36 session_id FK; char36 slide_id FK; char36 participant_id FK; json answer; int points_awarded }
 ```
 
-## Enums
+## Value lists (VARCHAR + CHECK)
 
-| Enum | Values |
+| Column(s) | Allowed values |
 |---|---|
-| `admin_role` | `super_admin`, `admin`, `presenter` |
-| `program_status` | `draft`, `scheduled`, `ongoing`, `completed`, `cancelled` |
-| `delivery_mode` | `in_person`, `online` |
-| `trainer_role` | `lead`, `co_trainer` |
-| `participant_source` | `registration`, `walk_in` |
-| `pace_mode` | `presenter` (phones follow the presenter, used for quizzes), `audience` (self-paced, used for feedback) |
-| `session_status` | `draft` → `live` → `closed` (an admin can reopen: `closed` → `live`) |
-| `join_source` | `whatsapp_link`, `join_code` |
-| `qna_status` | `pending` (waiting for moderation), `visible`, `answered`, `hidden` |
-| `moderation_status` | `pending`, `approved`, `rejected` (open ended answers when moderation is on) |
-| `actor_type` | `admin`, `participant`, `portal`, `system` |
-| `template_category` | `feedback`, `quiz`, `other` |
-| `slide_layout` | `default`, `image_left`, `image_right`, `image_background` |
-| `option_kind` | `option`, `statement`, `form_field`, `accepted_answer` |
-| `slide_type` | 21 types, listed under [Slide JSON](#slide-json) |
+| `admin_users.role` | `super_admin`, `admin`, `presenter` |
+| `programs.status` | `draft`, `scheduled`, `ongoing`, `completed`, `cancelled` |
+| `programs.delivery_mode` | `in_person`, `online` |
+| `program_trainers.role` | `lead`, `co_trainer` |
+| `participants.source`, `program_participants.enrolment_source` | `registration`, `walk_in` |
+| `sessions.pace_mode`, `decks.default_pace_mode` | `presenter` (phones follow the presenter, used for quizzes), `audience` (self-paced, used for feedback) |
+| `sessions.status` | `draft` → `live` → `closed` (an admin can reopen: `closed` → `live`) |
+| `session_participations.join_source` | `whatsapp_link`, `join_code` |
+| `qna_questions.status` | `pending` (waiting for moderation), `visible`, `answered`, `hidden` |
+| `responses.moderation_status` | `pending`, `approved`, `rejected` (open ended answers when moderation is on), or NULL |
+| `audit_log.actor_type` | `admin`, `participant`, `portal`, `system` |
+| `decks.template_category` | `feedback`, `quiz`, `other`, or NULL |
+| `slides.layout` | `default`, `image_left`, `image_right`, `image_background` |
+| `slide_options.kind` | `option`, `statement`, `form_field`, `accepted_answer` |
+| `slides.type` | 21 types, listed under [Slide JSON](#slide-json) |
+| `response_items.dimension` | `x`, `y`, or NULL |
+
+In the tables below, "id" type means `CHAR(36)` ASCII binary, "time" means `DATETIME(3)` UTC, and "bool" means `BOOLEAN`.
 
 ## Reference data
 
@@ -91,34 +106,34 @@ erDiagram
 
 | Column | Type | Notes |
 |---|---|---|
-| id | uuid PK | |
-| name | text | Display name |
-| email | text, unique (case-insensitive) | Zoho email; also the future App Hub SSO identity |
-| role | admin_role | What they may do (see the roles table in the API contract) |
-| is_active | boolean | Disabled accounts cannot sign in (`ACCOUNT_DISABLED`) |
-| password_hash | text, nullable | Hashed with bcrypt or argon2; null once SSO is used |
-| last_login_at | timestamptz | For the audit trail |
-| created_at, updated_at | timestamptz | |
+| id | id PK | |
+| name | VARCHAR(160) | Display name |
+| email | VARCHAR(255), unique (case-insensitive) | Zoho email; also the future App Hub SSO identity |
+| role | VARCHAR(16) | What they may do (see the roles table in the API contract) |
+| is_active | bool | Disabled accounts cannot sign in (`ACCOUNT_DISABLED`) |
+| password_hash | VARCHAR(255), nullable | bcrypt or argon2; NULL once SSO is used |
+| last_login_at | time | For the audit trail |
+| created_at, updated_at | time | |
 
 ### `companies`: client companies whose employees attend
 
 | Column | Type | Notes |
 |---|---|---|
-| id | uuid PK | |
-| name | text, unique (case-insensitive) | "ABC Pvt Ltd" |
-| industry, city | text | For filters and reports |
-| contact_name, contact_email, contact_phone | text | HR or training contact at the client |
-| logo_url | text | Shown next to the MCCIA logo when `programs.show_client_logo` is on |
-| created_at, updated_at | timestamptz | |
+| id | id PK | |
+| name | VARCHAR(200), unique (case-insensitive) | "ABC Pvt Ltd" |
+| industry, city | VARCHAR(120) | For filters and reports |
+| contact_name, contact_email, contact_phone | VARCHAR | HR or training contact at the client |
+| logo_url | VARCHAR(1000) | Shown next to the MCCIA logo when `programs.show_client_logo` is on |
+| created_at, updated_at | time | |
 
 ### `trainers`: external trainers
 
 | Column | Type | Notes |
 |---|---|---|
-| id | uuid PK | |
-| name, email, phone, organisation | text | |
-| expertise | text[] | Topic tags, e.g. `{Communication,Leadership}` |
-| created_at, updated_at | timestamptz | |
+| id | id PK | |
+| name, email, phone, organisation | VARCHAR | |
+| expertise | JSON array | Topic tags, e.g. `["Communication", "Leadership"]` |
+| created_at, updated_at | time | |
 
 The average rating shown in the trainer list is computed: the average of every `scales` rating on slides with `settings.report_role = "trainer_rating"`, across sessions of the trainer's programs.
 
@@ -126,65 +141,65 @@ The average rating shown in the trainer list is computed: the average of every `
 
 | Column | Type | Notes |
 |---|---|---|
-| id | uuid PK | |
-| external_program_id | text, unique, nullable | The program's ID in the registration portal |
-| title | text | "Effective Communication" |
-| company_id | uuid FK → companies | The client |
-| start_date, end_date | date | `CHECK end_date >= start_date` |
-| venue | text | |
-| delivery_mode | delivery_mode | |
-| status | program_status | |
-| show_client_logo | boolean | Show the client logo on slides, phones and reports |
-| created_by | uuid FK → admin_users | |
-| created_at, updated_at | timestamptz | |
+| id | id PK | |
+| external_program_id | VARCHAR(100), unique, nullable | The program's ID in the registration portal |
+| title | VARCHAR(200) | "Effective Communication" |
+| company_id | id FK → companies | The client |
+| start_date, end_date | DATE | `CHECK end_date >= start_date` |
+| venue | VARCHAR(255) | |
+| delivery_mode | VARCHAR(16) | |
+| status | VARCHAR(16) | |
+| show_client_logo | bool | Show the client logo on slides, phones and reports |
+| created_by | id FK → admin_users | |
+| created_at, updated_at | time | |
 
 ### `program_trainers`: trainers of a program
 
 | Column | Type | Notes |
 |---|---|---|
-| program_id | uuid FK, PK part | |
-| trainer_id | uuid FK, PK part | |
-| role | trainer_role | `lead` or `co_trainer` |
+| program_id | id FK, PK part | |
+| trainer_id | id FK, PK part | |
+| role | VARCHAR(16) | `lead` or `co_trainer` |
 
 ### `participants`: a person
 
 | Column | Type | Notes |
 |---|---|---|
-| id | uuid PK | |
-| external_registration_id | text, unique, nullable | **Person-level** ID from the portal, only if it has one (see question 1). Null for walk-ins |
-| full_name | text | As registered |
-| mobile | char(10), unique | Cleaned. Used to recognise the same person across programs and for join-code matching |
-| email | text | |
-| company_id | uuid FK → companies, nullable | Employer |
-| employee_code, department, designation | text | Shown in reports |
-| source | participant_source | `walk_in` if first created through a join code |
-| created_at, updated_at | timestamptz | |
+| id | id PK | |
+| external_registration_id | VARCHAR(100), unique, nullable | **Person-level** ID from the portal, only if it has one (see question 1). NULL for walk-ins |
+| full_name | VARCHAR(160) | As registered (any script) |
+| mobile | CHAR(10) ASCII, unique | Cleaned (`CHECK REGEXP_LIKE(mobile, '^[6-9][0-9]{9}$')`). Used to recognise the same person across programs and for join-code matching |
+| email | VARCHAR(255) | |
+| company_id | id FK → companies, nullable | Employer |
+| employee_code, department, designation | VARCHAR | Shown in reports |
+| source | VARCHAR(16) | `walk_in` if first created through a join code |
+| created_at, updated_at | time | |
 
 ### `program_participants`: enrolment of a person in a program, plus their personal link
 
 | Column | Type | Notes |
 |---|---|---|
-| id | uuid PK | Called `program_participant_id` in the API |
-| program_id | uuid FK → programs | |
-| participant_id | uuid FK → participants | `UNIQUE (program_id, participant_id)` |
-| external_registration_id | text | The portal's `registration_id`. Unique within the program when not null |
-| enrolment_source | participant_source | `walk_in` if they joined this program through the join code |
-| access_token | text, unique | Random 32 bytes, base64url (43 characters). Contains no personal data. Goes in the WhatsApp link `/p/{token}`. Stored in plain text because admins must be able to copy the link again later |
-| token_expires_at | timestamptz | Default: program end date (23:59 IST) + 30 days |
-| token_revoked_at | timestamptz | Set when the person is removed from the program (`remove_missing` sync) |
-| link_sent_at | timestamptz | Set when the portal reports the WhatsApp message was sent |
-| first_opened_at | timestamptz | First `GET /me` with this token. Shows link status "opened" |
-| wrong_person_reported_at | timestamptz | "Not you?" was pressed on this link |
-| join_code_used_at | timestamptz | Last time this person got in with the join code instead of their link (flag for misuse) |
-| created_at, updated_at | timestamptz | |
+| id | id PK | Called `program_participant_id` in the API |
+| program_id | id FK → programs | |
+| participant_id | id FK → participants | `UNIQUE (program_id, participant_id)` |
+| external_registration_id | VARCHAR(100) | The portal's `registration_id`. Unique within the program when not NULL |
+| enrolment_source | VARCHAR(16) | `walk_in` if they joined this program through the join code |
+| access_token | VARCHAR(64) **utf8mb4_bin**, unique | Random 32 bytes, base64url (43 characters). Contains no personal data. Goes in the WhatsApp link `/p/{token}`. Case-sensitive match. Stored in plain text because admins must be able to copy the link again later |
+| token_expires_at | time | Default: program end date (23:59 IST) + 30 days |
+| token_revoked_at | time | Set when the person is removed from the program (`remove_missing` sync) |
+| link_sent_at | time | Set when the portal reports the WhatsApp message was sent |
+| first_opened_at | time | First `GET /me` with this token. Shows link status "opened" |
+| wrong_person_reported_at | time | "Not you?" was pressed on this link |
+| join_code_used_at | time | Last time this person got in with the join code instead of their link (flag for misuse) |
+| created_at, updated_at | time | |
 
 ### `revoked_access_tokens`: links replaced by "Regenerate link"
 
 | Column | Type | Notes |
 |---|---|---|
-| token_hash | text PK | sha256 (hex) of the old token |
-| program_participant_id | uuid FK | |
-| revoked_at | timestamptz | |
+| token_hash | CHAR(64) ASCII PK | sha256 (hex) of the old token |
+| program_participant_id | id FK | |
+| revoked_at | time | |
 
 This table lets an old link return `TOKEN_REVOKED` ("a new link may have been sent to you") rather than the more confusing `TOKEN_INVALID`.
 
@@ -192,33 +207,34 @@ This table lets an old link return `TOKEN_REVOKED` ("a new link may have been se
 
 | Column | Type | Notes |
 |---|---|---|
-| id | uuid PK | |
-| token | text, unique | Same format as `access_token`. **Never** the person's WhatsApp token |
-| program_participant_id | uuid FK | The enrolment it was matched to |
-| session_id | uuid FK → sessions | The session whose code was used |
-| name_entered | text | What the person typed. Reports compare it with `participants.full_name` |
-| mobile_entered | text | Raw input before cleaning |
-| ip | inet | For rate limiting and misuse checks |
-| user_agent | text | |
-| expires_at | timestamptz | Same as the enrolment's token expiry |
-| revoked_at | timestamptz | Revoked together with the enrolment's link on regenerate |
-| created_at | timestamptz | |
+| id | id PK | |
+| token | VARCHAR(64) **utf8mb4_bin**, unique | Same format as `access_token`. **Never** the person's WhatsApp token |
+| program_participant_id | id FK | The enrolment it was matched to |
+| session_id | id FK → sessions | The session whose code was used |
+| name_entered | VARCHAR(160) | What the person typed. Reports compare it with `participants.full_name` |
+| mobile_entered | VARCHAR(30) | Raw input before cleaning |
+| ip | VARCHAR(45) | For rate limiting and misuse checks |
+| user_agent | VARCHAR(500) | |
+| expires_at | time | Same as the enrolment's token expiry |
+| revoked_at | time | Revoked together with the enrolment's link on regenerate |
+| created_at | time | |
 
 ## Decks and slides
 
-### `decks`: a set of slides (templates have `is_template = true`)
+### `decks`: a set of slides (templates have `is_template = TRUE`)
 
 | Column | Type | Notes |
 |---|---|---|
-| id | uuid PK | |
-| title, description | text | |
-| is_template | boolean | Shown in the templates library |
-| template_category | template_category | `feedback` or `quiz` |
-| default_pace_mode | pace_mode | Suggested pace when creating a session from this template |
-| source_deck_id | uuid FK → decks | The template it was copied from |
-| theme | jsonb | `{ "name": "light" \| "navy", "show_client_logo": true }` |
-| created_by | uuid FK → admin_users | |
-| created_at, updated_at | timestamptz | |
+| id | id PK | |
+| title | VARCHAR(200) | |
+| description | TEXT | |
+| is_template | bool | Shown in the templates library |
+| template_category | VARCHAR(16) | `feedback` or `quiz` |
+| default_pace_mode | VARCHAR(16) | Suggested pace when creating a session from this template |
+| source_deck_id | id FK → decks | The template it was copied from |
+| theme | JSON | `{ "name": "light" \| "navy", "show_client_logo": true }` |
+| created_by | id FK → admin_users | |
+| created_at, updated_at | time | |
 
 A session never points at a template. Creating a session **copies** the deck (slides and options), and `sessions.deck_id` is the copy (unique). Editing a template later never changes past sessions or their results.
 
@@ -226,42 +242,42 @@ A session never points at a template. Creating a session **copies** the deck (sl
 
 | Column | Type | Notes |
 |---|---|---|
-| id | uuid PK | |
-| deck_id | uuid FK → decks (cascade) | |
-| position | integer | 0-based order. `UNIQUE (deck_id, position) DEFERRABLE INITIALLY DEFERRED`, so slides can be reordered inside one transaction |
-| type | slide_type | |
-| title | text | Question or heading |
-| description | text | Subheading, paragraph text, or the quote text |
-| image_url | text | |
-| layout | slide_layout | Where the image goes |
-| settings | jsonb | Depends on `type`, see [Slide JSON](#slide-json) |
-| speaker_notes | text | Presenter laptop only; never sent to phones |
-| time_limit_sec | integer, 5 to 120 | Quiz slides only (default 20, type answer 30) |
-| created_at, updated_at | timestamptz | |
+| id | id PK | |
+| deck_id | id FK → decks (cascade) | |
+| position | INT | 0-based order. `UNIQUE (deck_id, position)`; reorder in two steps (see the MySQL notes) |
+| type | VARCHAR(32) | CHECK against the 21 slide types |
+| title | VARCHAR(500) | Question or heading |
+| description | TEXT | Subheading, paragraph text, or the quote text |
+| image_url | VARCHAR(1000) | |
+| layout | VARCHAR(20) | Where the image goes |
+| settings | JSON object | Depends on `type`, see [Slide JSON](#slide-json) |
+| speaker_notes | TEXT | Presenter laptop only; never sent to phones |
+| time_limit_sec | INT, 5 to 120 | Quiz slides only (default 20, type answer 30) |
+| created_at, updated_at | time | |
 
 ### `slide_options`
 
 | Column | Type | Notes |
 |---|---|---|
-| id | uuid PK | Referenced in answers (`option_ids`, `ratings` keys, and so on) |
-| slide_id | uuid FK → slides (cascade) | |
-| position | integer | `UNIQUE (slide_id, position)`, deferrable |
-| label | text | Option text, scale statement, form field label, or accepted answer |
-| image_url | text | Optional image for multiple choice options |
-| is_correct | boolean | Quiz select only. **Never sent to phones before the quiz ends** |
-| kind | option_kind | See the per-type list below |
-| meta | jsonb | `form_field`: `{field_type, required, choices[], placeholder}`. `quiz_select`: `{color, shape}` |
+| id | id PK | Referenced in answers (`option_ids`, `ratings` keys, and so on) |
+| slide_id | id FK → slides (cascade) | |
+| position | INT | `UNIQUE (slide_id, position)` |
+| label | VARCHAR(500) | Option text, scale statement, form field label, or accepted answer |
+| image_url | VARCHAR(1000) | Optional image for multiple choice options |
+| is_correct | bool | Quiz select only. **Never sent to phones before the quiz ends** |
+| kind | VARCHAR(20) | See the per-type list below |
+| meta | JSON | `form_field`: `{field_type, required, choices[], placeholder}`. `quiz_select`: `{color, shape}` |
 
 ### `media_assets`: uploaded images
 
 | Column | Type | Notes |
 |---|---|---|
-| id | uuid PK | |
-| url | text | Public URL (object storage or CDN) |
-| file_name, mime_type | text | JPG, PNG, WEBP, GIF and SVG only |
-| size_bytes | integer | Maximum 5 MB |
-| uploaded_by | uuid FK → admin_users | |
-| created_at | timestamptz | |
+| id | id PK | |
+| url | VARCHAR(1000) | Public URL (object storage or CDN) |
+| file_name, mime_type | VARCHAR | JPG, PNG, WEBP, GIF and SVG only |
+| size_bytes | INT | Maximum 5 MB |
+| uploaded_by | id FK → admin_users | |
+| created_at | time | |
 
 ## Sessions and responses
 
@@ -269,72 +285,73 @@ A session never points at a template. Creating a session **copies** the deck (sl
 
 | Column | Type | Notes |
 |---|---|---|
-| id | uuid PK | |
-| program_id | uuid FK → programs | |
-| deck_id | uuid FK → decks, unique | The session's own copy of the deck |
-| source_template_id | uuid FK → decks | The template it was copied from (for reports) |
-| title | text | "Day 1 Feedback", "Final Quiz" |
-| join_code | char(6) | Digits only. **Unique among sessions that are not closed** (partial unique index) |
-| pace_mode | pace_mode | |
-| status | session_status | |
-| current_slide_id | uuid FK → slides | Presenter pace: the slide phones show |
-| results_hidden | boolean | Session default: hide results on the projector until revealed |
-| allow_walkins | boolean | Join code accepts unknown mobile numbers as walk-ins |
-| show_join_strip | boolean | Projector top strip with the join URL and code |
-| opens_at, closes_at | timestamptz | Audience pace: the window in which answers are accepted |
-| started_at, ended_at | timestamptz | |
-| version | bigint | Increased on every change in the session; the realtime `version` |
-| created_by | uuid FK → admin_users | |
-| created_at, updated_at | timestamptz | |
+| id | id PK | |
+| program_id | id FK → programs | |
+| deck_id | id FK → decks, unique | The session's own copy of the deck |
+| source_template_id | id FK → decks | The template it was copied from (for reports) |
+| title | VARCHAR(200) | "Day 1 Feedback", "Final Quiz" |
+| join_code | CHAR(6) | Digits only |
+| open_join_code | CHAR(6), **generated**, unique | `IF(status <> 'closed', join_code, NULL)`. Makes join codes unique among sessions that are not closed. Read-only |
+| pace_mode | VARCHAR(16) | |
+| status | VARCHAR(16) | |
+| current_slide_id | id FK → slides | Presenter pace: the slide phones show |
+| results_hidden | bool | Session default: hide results on the projector until revealed |
+| allow_walkins | bool | Join code accepts unknown mobile numbers as walk-ins |
+| show_join_strip | bool | Projector top strip with the join URL and code |
+| opens_at, closes_at | time | Audience pace: the window in which answers are accepted |
+| started_at, ended_at | time | |
+| version | BIGINT | Increased on every change in the session; the realtime `version` |
+| created_by | id FK → admin_users | |
+| created_at, updated_at | time | |
 
 ### `session_slide_state`: live state of a slide in a session
 
 | Column | Type | Notes |
 |---|---|---|
-| session_id, slide_id | uuid, PK | Created on first use |
-| results_visible | boolean | Presenter pressed H (show results) |
-| voting_locked | boolean | Presenter pressed L |
-| quiz_started_at | timestamptz | Presenter started the timer (T) |
-| quiz_ends_at | timestamptz | `quiz_started_at + time_limit_sec`. Answers are accepted until `quiz_ends_at + 1 s` |
+| session_id, slide_id | id, PK | Created on first use |
+| results_visible | bool | Presenter pressed H (show results) |
+| voting_locked | bool | Presenter pressed L |
+| quiz_started_at | time | Presenter started the timer (T) |
+| quiz_ends_at | time | `quiz_started_at + time_limit_sec`. Answers are accepted until `quiz_ends_at + 1 s` |
 
 ### `session_participations`: a participant's presence in a session
 
 | Column | Type | Notes |
 |---|---|---|
-| id | uuid PK | |
-| session_id, participant_id | uuid FK | `UNIQUE (session_id, participant_id)` |
-| joined_at | timestamptz | First visit to this session |
-| last_seen_at | timestamptz | Updated on each participant-state poll. "Online" means seen in the last 30 s |
-| last_slide_id | uuid FK → slides | Audience pace: where to resume |
-| completed_at | timestamptz | Audience pace: "Submit feedback" pressed |
-| join_source | join_source | How they first got into this session |
-| join_code_used_at | timestamptz | Set if they ever entered this session with the join code |
-| user_agent | text | |
+| id | id PK | |
+| session_id, participant_id | id FK | `UNIQUE (session_id, participant_id)` |
+| joined_at | time | First visit to this session |
+| last_seen_at | time | Updated on participant-state polls. "Online" means seen in the last 30 s |
+| last_slide_id | id FK → slides | Audience pace: where to resume |
+| completed_at | time | Audience pace: "Submit feedback" pressed |
+| join_source | VARCHAR(16) | How they first got into this session |
+| join_code_used_at | time | Set if they ever entered this session with the join code |
+| user_agent | VARCHAR(500) | |
 
 ### `responses`: one answer per participant per slide
 
 | Column | Type | Notes |
 |---|---|---|
-| id | uuid PK | |
-| session_id, slide_id, participant_id | uuid FK | `UNIQUE (session_id, slide_id, participant_id)` |
-| answer | jsonb | Shape depends on the slide type, see [Slide JSON](#slide-json) |
-| is_correct | boolean | Quiz only, decided by the backend |
-| points_awarded | integer, 0 to 1000 | Quiz only, calculated by the backend (formula in BACKEND-RULES.md) |
-| response_time_ms | integer | Quiz only: server receive time minus `quiz_started_at` |
-| moderation_status | moderation_status | Open ended answers with moderation on |
-| client_submission_id | text | Idempotency key from the phone, so a retried submission counts once |
-| submitted_at, updated_at | timestamptz | `updated_at` changes when a feedback answer is changed |
+| id | id PK | |
+| session_id, slide_id, participant_id | id FK | `UNIQUE (session_id, slide_id, participant_id)` |
+| answer | JSON | Shape depends on the slide type, see [Slide JSON](#slide-json) |
+| is_correct | bool, nullable | Quiz only, decided by the backend |
+| points_awarded | INT, 0 to 1000 | Quiz only, calculated by the backend (formula in BACKEND-RULES.md) |
+| response_time_ms | INT | Quiz only: server receive time minus `quiz_started_at` |
+| moderation_status | VARCHAR(16), nullable | Open ended answers with moderation on |
+| client_submission_id | VARCHAR(64) | Idempotency key from the phone, so a retried submission counts once |
+| submitted_at, updated_at | time | `updated_at` changes when a feedback answer is changed |
 
 ### `response_items`: the answer split into rows for simple SQL
 
 | Column | Type | Notes |
 |---|---|---|
-| id | uuid PK | |
-| response_id | uuid FK → responses (cascade) | |
-| slide_option_id | uuid FK → slide_options, nullable | The option, statement, item or form field |
-| value_number | numeric | Rating, rank position, points, guess or grid coordinate |
-| value_text | text | Word (normalised: lowercase, single spaces), open text or form value |
-| dimension | char(1) | `grid_2x2` only: `x` or `y` |
+| id | id PK | |
+| response_id | id FK → responses (cascade) | |
+| slide_option_id | id FK → slide_options, nullable | The option, statement, item or form field |
+| value_number | DECIMAL(15,4) | Rating, rank position, points, guess or grid coordinate |
+| value_text | TEXT | Word (normalised: lowercase, single spaces), open text or form value |
+| dimension | CHAR(1) | `grid_2x2` only: `x` or `y` |
 
 Rows written per type:
 
@@ -353,11 +370,11 @@ Rows written per type:
 Example: the average per statement for a feedback session:
 
 ```sql
-SELECT so.label, round(avg(ri.value_number), 2) AS average, count(*) AS answers
+SELECT so.label, ROUND(AVG(ri.value_number), 2) AS average, COUNT(*) AS answers
 FROM response_items ri
 JOIN responses r      ON r.id = ri.response_id
 JOIN slide_options so ON so.id = ri.slide_option_id
-WHERE r.session_id = $1 AND so.kind = 'statement'
+WHERE r.session_id = ? AND so.kind = 'statement'
 GROUP BY so.slide_id, so.position, so.label
 ORDER BY so.slide_id, so.position;
 ```
@@ -366,24 +383,24 @@ ORDER BY so.slide_id, so.position;
 
 | Column | Type | Notes |
 |---|---|---|
-| qna_questions.id | uuid PK | |
-| session_id, slide_id, participant_id | uuid FK | Who asked; shown to admins only, unless the slide shows names |
-| text | text | Up to `settings.char_limit` |
-| status | qna_status | `pending` when moderation is on, otherwise `visible` |
-| upvote_count | integer | Kept equal to `count(qna_upvotes)` |
-| created_at | timestamptz | |
+| qna_questions.id | id PK | |
+| session_id, slide_id, participant_id | id FK | Who asked; shown to admins only, unless the slide shows names |
+| text | VARCHAR(500) | Up to `settings.char_limit` |
+| status | VARCHAR(16) | `pending` when moderation is on, otherwise `visible` |
+| upvote_count | INT | Kept equal to `COUNT(qna_upvotes)` |
+| created_at | time | |
 | qna_upvotes (question_id, participant_id) | PK | One upvote per person per question |
 
 ### `audit_log`
 
 | Column | Type | Notes |
 |---|---|---|
-| id | uuid PK | |
-| actor_type, actor_id | actor_type, uuid | Who |
-| action | text | Examples below |
-| entity_type, entity_id | text, uuid | What |
-| details | jsonb | Before/after values, counts, notes |
-| created_at | timestamptz | |
+| id | id PK | |
+| actor_type, actor_id | VARCHAR(16), id | Who |
+| action | VARCHAR(64) | Examples below |
+| entity_type, entity_id | VARCHAR(64), id | What |
+| details | JSON | Before/after values, counts, notes |
+| created_at | time | |
 
 Actions the mock writes today: `company.create`, `company.delete`, `trainer.delete`, `program.create`, `program.delete`, `participants.sync`, `participant.regenerate_token`, `participant.join_code`, `participant.walkin_join`, `participant.report_wrong_person`. Later phases add: `session.start`, `session.end`, `session.reopen`, `slide.reset`, `slide.delete`, `response.moderate`, `qna.moderate`.
 
@@ -392,10 +409,11 @@ Actions the mock writes today: `company.create`, `company.delete`, `trainer.dele
 All the indexes the build prompt asked for are included, plus a few more:
 
 - `responses (session_id, slide_id)`, `responses (participant_id)`
-- `program_participants (access_token)`: unique
-- `sessions (join_code) WHERE status <> 'closed'`: unique (partial)
+- `program_participants (access_token)`: unique, case-sensitive
+- `sessions (open_join_code)`: unique; the generated column stands in for a partial index on `join_code` WHERE not closed
 - `response_items (response_id)`, `response_items (slide_option_id)`
-- Also: `programs (company_id)`, `programs (start_date)`, `program_trainers (trainer_id)`, `participants (company_id)`, `program_participants (participant_id)`, `session_participations (participant_id)`, `qna_questions (session_id, slide_id)`, `audit_log (entity_type, entity_id)`, `audit_log (created_at)`
+- Also: `programs (company_id)`, `programs (start_date)`, `program_trainers (trainer_id)`, `participants (company_id)`, `program_participants (participant_id)`, `session_participations (participant_id)`, `qna_questions (session_id, slide_id)`, `audit_log (entity_type, entity_id)`, `audit_log (created_at)`, `sessions (status)`, `decks (is_template)`
+- InnoDB also needs an index on every foreign key column; those are included (for example `responses (slide_id)` and `join_tokens (session_id)`)
 
 ## Slide JSON
 
