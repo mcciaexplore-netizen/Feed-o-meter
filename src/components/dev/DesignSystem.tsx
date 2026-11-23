@@ -25,7 +25,7 @@ export function DesignSystem() {
     <main className="mx-auto max-w-6xl space-y-8 px-4 py-8">
       <div>
         <Logo />
-        <h1 className="text-navy-900 mt-4 text-3xl font-bold">Design system</h1>
+        <h1 className="mt-4 text-3xl font-bold text-navy-900">Design system</h1>
         <p className="text-ink-500">Bricolage Grotesque for headings, Outfit for body text.</p>
       </div>
 
@@ -132,7 +132,7 @@ export function DesignSystem() {
       <div className="grid gap-6 md:grid-cols-2">
         {(["light", "navy"] as const).map((theme) => (
           <div key={theme}>
-            <p className="text-ink-600 mb-2 text-sm font-medium">Slide theme: {theme}</p>
+            <p className="mb-2 text-sm font-medium text-ink-600">Slide theme: {theme}</p>
             <SlideFrame theme={theme} className="rounded-xl shadow-(--shadow-card)">
               <p className="font-heading text-[2cqw] font-semibold tracking-widest text-(--slide-accent) uppercase">
                 Rate the session

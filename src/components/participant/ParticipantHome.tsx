@@ -63,8 +63,8 @@ export function ParticipantHome() {
   if (!me)
     return (
       <PhoneShell>
-        <div className="skeleton h-28 rounded-2xl" />
-        <div className="skeleton mt-4 h-16 rounded-2xl" />
+        <div className="h-28 skeleton rounded-2xl" />
+        <div className="mt-4 h-16 skeleton rounded-2xl" />
       </PhoneShell>
     );
 
@@ -77,16 +77,16 @@ export function ParticipantHome() {
         me.program.show_client_logo ? { name: me.program.company_name, logo_url: me.program.company_logo_url } : null
       }
     >
-      <section className="bg-navy-900 rounded-2xl p-6 text-white">
+      <section className="rounded-2xl bg-navy-900 p-6 text-white">
         <h1 className="text-3xl font-bold">{t("home.greeting", { name: me.participant.first_name })}</h1>
-        <p className="text-navy-100 mt-2 text-lg">{me.program.title}</p>
+        <p className="mt-2 text-lg text-navy-100">{me.program.title}</p>
         <p className="text-navy-300">{me.program.company_name}</p>
       </section>
 
       <section className="mt-6">
-        <h2 className="text-ink-500 text-sm font-semibold tracking-wide uppercase">{t("home.openSessions")}</h2>
+        <h2 className="text-sm font-semibold tracking-wide text-ink-500 uppercase">{t("home.openSessions")}</h2>
         {open.length === 0 ? (
-          <p className="text-ink-600 mt-2 rounded-2xl bg-white p-5 shadow-(--shadow-card)">{t("home.noSessions")}</p>
+          <p className="mt-2 rounded-2xl bg-white p-5 text-ink-600 shadow-(--shadow-card)">{t("home.noSessions")}</p>
         ) : (
           <ul className="mt-2 space-y-3">
             {open.map((s) => (
@@ -95,7 +95,7 @@ export function ParticipantHome() {
                   href={`/p/${token}/s/${s.id}`}
                   className="flex min-h-16 items-center justify-between rounded-2xl bg-white px-5 py-4 shadow-(--shadow-card) ring-2 ring-green-600"
                 >
-                  <span className="text-navy-900 text-lg font-semibold">{s.title}</span>
+                  <span className="text-lg font-semibold text-navy-900">{s.title}</span>
                   <span className="font-semibold text-green-700">
                     {s.completed ? t("home.completed") : t("home.open")} →
                   </span>
@@ -108,15 +108,15 @@ export function ParticipantHome() {
 
       {other.length > 0 && (
         <section className="mt-6">
-          <h2 className="text-ink-500 text-sm font-semibold tracking-wide uppercase">{t("home.otherSessions")}</h2>
+          <h2 className="text-sm font-semibold tracking-wide text-ink-500 uppercase">{t("home.otherSessions")}</h2>
           <ul className="mt-2 space-y-2">
             {other.map((s) => (
               <li
                 key={s.id}
-                className="text-ink-700 flex items-center justify-between rounded-xl bg-white px-4 py-3 shadow-(--shadow-card)"
+                className="flex items-center justify-between rounded-xl bg-white px-4 py-3 text-ink-700 shadow-(--shadow-card)"
               >
                 <span>{s.title}</span>
-                <span className="text-ink-500 text-sm">
+                <span className="text-sm text-ink-500">
                   {s.my_points !== null
                     ? t("home.points", { points: s.my_points })
                     : s.completed
@@ -133,7 +133,7 @@ export function ParticipantHome() {
         <button
           type="button"
           onClick={() => setNotYou(true)}
-          className="text-ink-600 p-2 text-sm font-medium underline underline-offset-2"
+          className="p-2 text-sm font-medium text-ink-600 underline underline-offset-2"
         >
           {t("home.notYou")} {me.participant.full_name}?
         </button>

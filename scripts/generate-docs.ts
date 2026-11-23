@@ -57,6 +57,8 @@ async function main() {
   const { adminHandlers } = await import("../src/mock/handlers/admin");
   const { participantHandlers } = await import("../src/mock/handlers/participant");
   const { walkinHandlers } = await import("../src/mock/handlers/walkins");
+  const { deckHandlers } = await import("../src/mock/handlers/decks");
+  const { teamHandlers } = await import("../src/mock/handlers/team");
   const { laterPhaseExamples } = await import("./contract-examples");
   const { ERROR_CODES } = S;
 
@@ -234,10 +236,13 @@ async function main() {
     reportWrongPerson: { body: { note: "This is my colleague's link" }, as: "participant" },
   };
 
-  const handlers = { ...adminHandlers, ...participantHandlers, ...walkinHandlers } as Record<
-    string,
-    (ctx: unknown) => unknown
-  >;
+  const handlers = {
+    ...adminHandlers,
+    ...participantHandlers,
+    ...walkinHandlers,
+    ...deckHandlers,
+    ...teamHandlers,
+  } as Record<string, (ctx: unknown) => unknown>;
   const trim = (v: unknown, max = 2): unknown => {
     if (Array.isArray(v)) return v.slice(0, max).map((x) => trim(x, max));
     if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, trim(x, max)]));

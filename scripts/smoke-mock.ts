@@ -312,6 +312,214 @@ async function main() {
   );
   check("unknown path → 404", (await req("GET", "/nope", { admin: A })).status === 404);
 
+  console.log("Phase 2: decks, slides, sessions, media, team");
+  const tpl = await req("POST", "/decks", {
+    admin: A,
+    body: { title: "Smoke template", is_template: true, template_category: "feedback", default_pace_mode: "audience" },
+  });
+  check("create template", tpl.status === 201 && tpl.json.slides.length === 0);
+  const T = tpl.json.id as string;
+  const types = [
+    "multiple_choice",
+    "word_cloud",
+    "open_ended",
+    "scales",
+    "ranking",
+    "qna",
+    "hundred_points",
+    "grid_2x2",
+    "guess_number",
+    "quick_form",
+    "quiz_select",
+    "quiz_type_answer",
+    "leaderboard",
+    "heading",
+    "paragraph",
+    "bullets",
+    "image",
+    "video",
+    "big_number",
+    "quote",
+  ];
+  let allOk = true;
+  for (const type of types) {
+    const r = await req("POST", `/decks/${T}/slides`, { admin: A, body: { type } });
+    if (r.status !== 201 || r.json.type !== type) allOk = false;
+  }
+  check("add one slide of each of the 20 editor types", allOk);
+  const deckNow = (await req("GET", `/decks/${T}`, { admin: A })).json;
+  const quizSlide = deckNow.slides.find((x: { type: string }) => x.type === "quiz_select");
+  check(
+    "quiz slide gets 4 coloured answers and a 20 s timer",
+    quizSlide.options.length === 4 && quizSlide.time_limit_sec === 20 && quizSlide.options[0].meta.shape === "triangle",
+  );
+  const noCorrect = await req("PATCH", `/slides/${quizSlide.id}`, {
+    admin: A,
+    body: {
+      options: quizSlide.options.map((o: { id: string; label: string }) => ({
+        id: o.id,
+        label: o.label,
+        is_correct: false,
+      })),
+    },
+  });
+  check(
+    "quiz without a correct answer → 400",
+    noCorrect.status === 400 && noCorrect.json.error.details.fields[0].path === "options",
+  );
+  const tooMany = await req("PATCH", `/slides/${quizSlide.id}`, {
+    admin: A,
+    body: { options: Array.from({ length: 7 }, (_, i) => ({ label: `A${i}`, is_correct: i === 0 })) },
+  });
+  check("quiz with 7 answers → 400", tooMany.status === 400);
+  const mc = deckNow.slides.find((x: { type: string }) => x.type === "multiple_choice");
+  const edited = await req("PATCH", `/slides/${mc.id}`, {
+    admin: A,
+    body: {
+      title: "Which session was most useful?",
+      settings: { multi_select: true, chart_type: "donut" },
+      options: [{ id: mc.options[0].id, label: "Morning" }, { label: "Afternoon" }],
+    },
+  });
+  check(
+    "edit multiple choice (title, settings, options)",
+    edited.status === 200 &&
+      edited.json.options.length === 2 &&
+      edited.json.options[0].id === mc.options[0].id &&
+      edited.json.settings.chart_type === "donut",
+  );
+  const badSetting = await req("PATCH", `/slides/${mc.id}`, { admin: A, body: { settings: { chart_type: "radar" } } });
+  check(
+    "invalid setting → 400 with field path",
+    badSetting.status === 400 && badSetting.json.error.details.fields[0].path.startsWith("settings."),
+  );
+  const converted = await req("PATCH", `/slides/${mc.id}`, { admin: A, body: { type: "ranking" } });
+  check(
+    "change type keeps title and options",
+    converted.json.type === "ranking" &&
+      converted.json.title === "Which session was most useful?" &&
+      converted.json.options.map((o: { label: string }) => o.label).join() === "Morning,Afternoon",
+  );
+  const ids = deckNow.slides.map((x: { id: string }) => x.id);
+  const reordered = await req("PUT", `/decks/${T}/slides/order`, { admin: A, body: { slide_ids: [...ids].reverse() } });
+  check("reorder slides", reordered.json.slides[0].id === ids[ids.length - 1]);
+  check(
+    "reorder with a missing id → 400",
+    (await req("PUT", `/decks/${T}/slides/order`, { admin: A, body: { slide_ids: ids.slice(1) } })).status === 400,
+  );
+  const dup = await req("POST", `/slides/${quizSlide.id}/duplicate`, { admin: A });
+  check("duplicate slide", dup.status === 201 && dup.json.options.length === 4 && dup.json.id !== quizSlide.id);
+  check("delete slide", (await req("DELETE", `/slides/${dup.json.id}`, { admin: A })).json.ok === true);
+
+  const newSess = await req("POST", `/programs/${p1.id}/sessions`, {
+    admin: A,
+    body: {
+      title: "Smoke quiz",
+      template_deck_id: T,
+      pace_mode: "presenter",
+      allow_walkins: false,
+      results_hidden: false,
+    },
+  });
+  check(
+    "create session from template",
+    newSess.status === 201 && newSess.json.status === "draft" && /^\d{6}$/.test(newSess.json.join_code),
+  );
+  const sessDeck = (await req("GET", `/decks/${newSess.json.deck_id}`, { admin: A })).json;
+  check(
+    "session gets its own copy, with a join slide first",
+    sessDeck.id !== T &&
+      sessDeck.slides[0].type === "join_instructions" &&
+      sessDeck.slides.length === deckNow.slides.length + 1,
+  );
+  await req("PATCH", `/slides/${deckNow.slides[0].id}`, { admin: A, body: { title: "Changed in template" } });
+  const sessDeck2 = (await req("GET", `/decks/${newSess.json.deck_id}`, { admin: A })).json;
+  check(
+    "editing the template later does not change the session",
+    !sessDeck2.slides.some((x: { title: string }) => x.title === "Changed in template"),
+  );
+  const badWindow = await req("PATCH", `/sessions/${newSess.json.id}`, {
+    admin: A,
+    body: { opens_at: "2026-12-12T10:00:00.000Z", closes_at: "2026-12-12T09:00:00.000Z" },
+  });
+  check(
+    "close before open → 400 and nothing saved",
+    badWindow.status === 400 && (await req("GET", `/sessions/${newSess.json.id}`, { admin: A })).json.opens_at === null,
+  );
+  const upd = await req("PATCH", `/sessions/${newSess.json.id}`, {
+    admin: A,
+    body: { allow_walkins: true, title: "Smoke quizSlide (final)" },
+  });
+  check("update session setup", upd.json.allow_walkins === true && upd.json.title === "Smoke quizSlide (final)");
+  check(
+    "cannot delete a deck used by a session",
+    (await req("DELETE", `/decks/${newSess.json.deck_id}`, { admin: A })).json.error.code === "DECK_HAS_SESSIONS",
+  );
+  const copyT = await req("POST", `/decks/${T}/duplicate`, { admin: A, body: {} });
+  check(
+    "duplicate template",
+    copyT.status === 201 && copyT.json.title.endsWith("(copy)") && copyT.json.is_template === true,
+  );
+  check("delete template copy", (await req("DELETE", `/decks/${copyT.json.id}`, { admin: A })).json.ok === true);
+
+  const closedFb =
+    newSess.json &&
+    (await req("GET", `/programs/${p2r.id}/sessions`, { admin: A })).json.items.find(
+      (x: { pace_mode: string }) => x.pace_mode === "audience",
+    );
+  const closedDeck = (await req("GET", `/decks/${closedFb.deck_id}`, { admin: A })).json;
+  const answered = closedDeck.slides[0];
+  check(
+    "cannot delete a slide that has answers → 409",
+    (await req("DELETE", `/slides/${answered.id}`, { admin: A })).status === 409,
+  );
+  check(
+    "cannot change the type of a slide with answers → 409",
+    (await req("PATCH", `/slides/${answered.id}`, { admin: A, body: { type: "ranking" } })).status === 409,
+  );
+  check(
+    "wording of a slide with answers can still change",
+    (await req("PATCH", `/slides/${answered.id}`, { admin: A, body: { title: "Rate today's session" } })).status ===
+      200,
+  );
+
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  const fd = new FormData();
+  fd.append("file", new Blob([png], { type: "image/png" }), "dot.png");
+  const up = await fetch(`${BASE}/media`, { method: "POST", headers: { Authorization: `Bearer ${A}` }, body: fd });
+  const upJson = (await up.json()) as { url: string; size_bytes: number };
+  check("upload image", up.status === 201 && upJson.size_bytes === png.length);
+  const served = await fetch(BASE.replace("/api/mock", "") + upJson.url);
+  check("uploaded image is served", served.status === 200 && served.headers.get("content-type") === "image/png");
+  const fd2 = new FormData();
+  fd2.append("file", new Blob(["hello"], { type: "text/plain" }), "x.txt");
+  const badUpload = await fetch(`${BASE}/media`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${A}` },
+    body: fd2,
+  });
+  check("non-image upload → 415", badUpload.status === 415);
+
+  const team = await req("GET", "/admin-users", { admin: A });
+  check("list admin users (super admin)", team.json.items.length === 2);
+  check("presenter cannot list admin users → 403", (await req("GET", "/admin-users", { admin: pres })).status === 403);
+  const newUser = await req("POST", "/admin-users", {
+    admin: A,
+    body: { name: "New Admin", email: "new@mccia.test", role: "admin", is_active: true, password: "longenough" },
+  });
+  check(
+    "create admin user",
+    newUser.status === 201 && newUser.json.role === "admin" && !("password_hash" in newUser.json),
+  );
+  const meUser = (await req("GET", "/auth/me", { admin: A })).json;
+  check(
+    "cannot disable yourself → 409",
+    (await req("PATCH", `/admin-users/${meUser.id}`, { admin: A, body: { is_active: false } })).status === 409,
+  );
+
   await req("POST", "/_dev/reset");
   console.log(`\n${passes} passed, ${failures} failed`);
   process.exit(failures ? 1 : 0);

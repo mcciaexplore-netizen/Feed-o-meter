@@ -7,8 +7,8 @@ This repository is the **frontend** (Next.js) plus a **mock backend** for local 
 | Build phase | Status |
 |---|---|
 | 1. Foundation + handover docs | ✅ done |
-| 2. Admin basics + deck editor | next |
-| 3. Live sessions | |
+| 2. Admin basics + deck editor | ✅ done |
+| 3. Live sessions | next |
 | 4. Quiz + self-paced | |
 | 5. Reports | |
 | 6. Polish and handover | |
@@ -45,6 +45,7 @@ Open http://localhost:3000. Local development uses the **mock backend** automati
 - **Admin**: http://localhost:3000/admin. The seeded logins are shown on the sign-in page in mock mode:
   - `admin@mccia.test` / `pulse-admin-1`
   - `presenter@mccia.test` / `pulse-present-1`
+- **Admin screens**: Dashboard, Programs (Overview, Participants, Sessions tabs), Companies, Trainers, Templates, and the deck editor (open a template, or "Edit slides" on a session).
 - **Dev tools**: http://localhost:3000/dev. Shows the LAN address for your phone, sample participant links, join codes, and a **Reset seed data** button.
 - **Design system**: http://localhost:3000/dev/ui
 
@@ -73,7 +74,7 @@ If the phone cannot connect:
 | `npm run dev:lan` | Same, reachable from phones on the same Wi-Fi |
 | `npm run typecheck` | TypeScript check |
 | `npm run lint` | ESLint |
-| `npm test` | Unit tests (Vitest): scoring formula, mobile cleaning, clock sync |
+| `npm test` | Unit tests (Vitest): scoring formula, mobile cleaning, name matching, clock sync, join-code identity, walk-in linking |
 | `npm run smoke -- http://localhost:3000` | Calls every mock endpoint built so far and checks the answers (needs `npm run dev` running) |
 | `npm run docs` | Regenerate `docs/openapi.yaml`, `docs/API-CONTRACT.md` and the slide JSON section of `docs/DATABASE-SCHEMA.md` from the code |
 | `npm run docs:lint` | Validate `docs/openapi.yaml` |
@@ -125,12 +126,12 @@ Full steps are written in Phase 6. In short: import the GitHub repo in Vercel an
 ```
 src/
   app/                    pages (Next.js App Router)
-    admin/                admin screens (login, dashboard, …)
+    admin/                admin screens: login; (app)/(standard)/ = dashboard, programs, companies, trainers, templates; (app)/decks/[id] = deck editor
     p/[token]/            participant home (personal link)
     join/                 join with a 6-digit code
     dev/                  Dev tools + design system (mock mode only)
     api/mock/[...path]/   mock backend (one route handler, follows the contract)
-  components/             UI: ui/ (buttons, fields, dialogs), admin/, participant/, slides/, brand/
+  components/             UI: ui/ (buttons, fields, dialogs, tabs), admin/, editor/ (deck editor), participant/, slides/ (SlideView for every slide type), brand/
   lib/
     contract/endpoints.ts THE API CONTRACT: every endpoint (path, auth, schemas, errors)
     schemas/              Zod schemas: entities, slides, results, live state, reports, errors

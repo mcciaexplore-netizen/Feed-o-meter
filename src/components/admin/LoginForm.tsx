@@ -44,14 +44,14 @@ export function LoginForm() {
   }
 
   return (
-    <main className="bg-ink-50 flex min-h-screen items-center justify-center px-4 py-12">
+    <main className="flex min-h-screen items-center justify-center bg-ink-50 px-4 py-12">
       <div className="w-full max-w-sm">
         <div className="mb-8 flex justify-center">
           <Logo />
         </div>
-        <div className="ring-ink-200/70 rounded-2xl bg-white p-6 shadow-(--shadow-card) ring-1">
-          <h1 className="text-navy-900 text-xl font-semibold">Sign in</h1>
-          <p className="text-ink-500 mt-1 text-sm">For the MCCIA CBP team and presenters.</p>
+        <div className="rounded-2xl bg-white p-6 shadow-(--shadow-card) ring-1 ring-ink-200/70">
+          <h1 className="text-xl font-semibold text-navy-900">Sign in</h1>
+          <p className="mt-1 text-sm text-ink-500">For the MCCIA CBP team and presenters.</p>
           <form onSubmit={onSubmit} className="mt-6 space-y-4" noValidate>
             <TextField
               label="Email"

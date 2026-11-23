@@ -4,7 +4,7 @@ import { cn } from "@/lib/cn";
 export function Card({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn("ring-ink-200/70 rounded-(--radius-card) bg-white shadow-(--shadow-card) ring-1", className)}
+      className={cn("rounded-(--radius-card) bg-white shadow-(--shadow-card) ring-1 ring-ink-200/70", className)}
       {...rest}
     />
   );
@@ -20,10 +20,10 @@ export function CardHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="border-ink-100 flex flex-wrap items-start justify-between gap-3 border-b px-5 py-4">
+    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-ink-100 px-5 py-4">
       <div>
-        <h2 className="text-navy-900 text-base font-semibold">{title}</h2>
-        {description && <p className="text-ink-500 mt-0.5 text-sm">{description}</p>}
+        <h2 className="text-base font-semibold text-navy-900">{title}</h2>
+        {description && <p className="mt-0.5 text-sm text-ink-500">{description}</p>}
       </div>
       {actions && <div className="flex items-center gap-2">{actions}</div>}
     </div>
@@ -62,7 +62,7 @@ export function Badge({
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn("skeleton h-4", className)} aria-hidden />;
+  return <div className={cn("h-4 skeleton", className)} aria-hidden />;
 }
 
 export function EmptyState({
@@ -78,9 +78,9 @@ export function EmptyState({
 }) {
   return (
     <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
-      {icon && <div className="text-navy-300 mb-3">{icon}</div>}
-      <h3 className="text-navy-900 text-base font-semibold">{title}</h3>
-      {body && <p className="text-ink-500 mt-1 max-w-sm text-sm">{body}</p>}
+      {icon && <div className="mb-3 text-navy-300">{icon}</div>}
+      <h3 className="text-base font-semibold text-navy-900">{title}</h3>
+      {body && <p className="mt-1 max-w-sm text-sm text-ink-500">{body}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
   );
@@ -96,7 +96,7 @@ export function ErrorNotice({
   onRetry?: () => void;
 }) {
   return (
-    <div role="alert" className="bg-danger-50 text-danger-700 ring-danger-600/20 rounded-lg p-4 text-sm ring-1">
+    <div role="alert" className="rounded-lg bg-danger-50 p-4 text-sm text-danger-700 ring-1 ring-danger-600/20">
       <p className="font-semibold">{title}</p>
       <p className="mt-0.5">{message}</p>
       {onRetry && (

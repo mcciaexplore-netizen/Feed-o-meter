@@ -56,13 +56,13 @@ export function DevTools() {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <Logo />
-          <h1 className="text-navy-900 mt-4 text-2xl font-bold">Dev tools</h1>
-          <p className="text-ink-500 text-sm">Mock mode only. Use these to test on your phone over the same Wi-Fi.</p>
+          <h1 className="mt-4 text-2xl font-bold text-navy-900">Dev tools</h1>
+          <p className="text-sm text-ink-500">Mock mode only. Use these to test on your phone over the same Wi-Fi.</p>
         </div>
         <div className="flex gap-2">
           <Link
             href="/dev/ui"
-            className="text-navy-800 ring-ink-300 inline-flex h-10 items-center rounded-lg px-4 text-sm font-medium ring-1 ring-inset hover:bg-white"
+            className="inline-flex h-10 items-center rounded-lg px-4 text-sm font-medium text-navy-800 ring-1 ring-ink-300 ring-inset hover:bg-white"
           >
             Design system
           </Link>
@@ -89,13 +89,13 @@ export function DevTools() {
             <div className="flex flex-wrap items-center gap-6 p-5">
               {lan ? (
                 <>
-                  <div className="ring-ink-200 rounded-xl bg-white p-3 ring-1">
+                  <div className="rounded-xl bg-white p-3 ring-1 ring-ink-200">
                     <QRCodeSVG value={lan} size={132} />
                   </div>
                   <div className="space-y-2 text-sm">
                     {info.lan_urls.map((u) => (
                       <p key={u}>
-                        <code className="bg-ink-100 rounded px-2 py-1 text-base">{u}</code>
+                        <code className="rounded bg-ink-100 px-2 py-1 text-base">{u}</code>
                       </p>
                     ))}
                     <p className="text-ink-500">
@@ -104,14 +104,14 @@ export function DevTools() {
                   </div>
                 </>
               ) : (
-                <p className="text-ink-600 text-sm">No Wi-Fi address found. Connect to a network and reload.</p>
+                <p className="text-sm text-ink-600">No Wi-Fi address found. Connect to a network and reload.</p>
               )}
             </div>
           </Card>
 
           <Card>
             <CardHeader title="Seeded admin logins" />
-            <ul className="divide-ink-100 divide-y text-sm">
+            <ul className="divide-y divide-ink-100 text-sm">
               {info.admin_logins.map((l) => (
                 <li key={l.email} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
                   <span>
@@ -128,10 +128,10 @@ export function DevTools() {
               <CardHeader title={p.title} description={p.company} />
               <div className="grid gap-6 p-5 lg:grid-cols-[1fr_1.4fr]">
                 <div>
-                  <h3 className="text-ink-700 text-sm font-semibold">Sessions and join codes</h3>
+                  <h3 className="text-sm font-semibold text-ink-700">Sessions and join codes</h3>
                   <ul className="mt-2 space-y-2 text-sm">
                     {p.sessions.map((s) => (
-                      <li key={s.id} className="bg-ink-50 flex items-center justify-between gap-2 rounded-lg px-3 py-2">
+                      <li key={s.id} className="flex items-center justify-between gap-2 rounded-lg bg-ink-50 px-3 py-2">
                         <span>
                           {s.title}{" "}
                           <span className="text-ink-500">({s.pace_mode === "presenter" ? "live" : "self-paced"})</span>
@@ -145,12 +145,12 @@ export function DevTools() {
                   </ul>
                 </div>
                 <div>
-                  <h3 className="text-ink-700 text-sm font-semibold">Sample participant links</h3>
+                  <h3 className="text-sm font-semibold text-ink-700">Sample participant links</h3>
                   <ul className="mt-2 space-y-2 text-sm">
                     {p.sample_links.map((l) => (
                       <li
                         key={l.url}
-                        className="bg-ink-50 flex items-center justify-between gap-2 rounded-lg px-3 py-2"
+                        className="flex items-center justify-between gap-2 rounded-lg bg-ink-50 px-3 py-2"
                       >
                         <span className="min-w-0">
                           <span className="font-medium">{l.name}</span>{" "}

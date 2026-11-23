@@ -12,5 +12,7 @@ export const qk = {
   programSessions: (id: string) => ["program", id, "sessions"] as const,
   decks: (q?: object) => ["decks", q ?? {}] as const,
   deck: (id: string) => ["deck", id] as const,
+  session: (id: string) => ["session", id] as const,
+  team: ["team"] as const,
   participantMe: (token: string) => ["participant", "me", token] as const,
 };

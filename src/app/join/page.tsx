@@ -10,7 +10,7 @@ export default function JoinPage() {
     <Suspense
       fallback={
         <PhoneShell>
-          <div className="skeleton h-80 rounded-2xl" />
+          <div className="h-80 skeleton rounded-2xl" />
         </PhoneShell>
       }
     >

@@ -25,21 +25,21 @@ interface FieldShellProps {
 export function FieldShell({ label, hint, error, required, id, children, className, hideLabel }: FieldShellProps) {
   return (
     <div className={cn("space-y-1.5", className)}>
-      <label htmlFor={id} className={cn("text-ink-800 block text-sm font-medium", hideLabel && "sr-only")}>
+      <label htmlFor={id} className={cn("block text-sm font-medium text-ink-800", hideLabel && "sr-only")}>
         {label}
         {required && (
-          <span className="text-danger-600 ml-0.5" aria-hidden>
+          <span className="ml-0.5 text-danger-600" aria-hidden>
             *
           </span>
         )}
       </label>
       {children}
       {error ? (
-        <p id={`${id}-error`} className="text-danger-700 text-sm">
+        <p id={`${id}-error`} className="text-sm text-danger-700">
           {error}
         </p>
       ) : hint ? (
-        <p id={`${id}-hint`} className="text-ink-500 text-sm">
+        <p id={`${id}-hint`} className="text-sm text-ink-500">
           {hint}
         </p>
       ) : null}
@@ -154,10 +154,10 @@ export function Toggle({
   return (
     <div className="flex items-start justify-between gap-4">
       <div>
-        <label htmlFor={id} className="text-ink-800 text-sm font-medium">
+        <label htmlFor={id} className="text-sm font-medium text-ink-800">
           {label}
         </label>
-        {hint && <p className="text-ink-500 text-sm">{hint}</p>}
+        {hint && <p className="text-sm text-ink-500">{hint}</p>}
       </div>
       <button
         id={id}

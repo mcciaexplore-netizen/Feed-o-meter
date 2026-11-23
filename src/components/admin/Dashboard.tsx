@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { dashboardApi } from "@/lib/api";
 import { qk } from "@/lib/api/keys";
@@ -55,8 +56,8 @@ function Stats({ data }: { data?: DashboardStats }) {
     <dl className="grid gap-4 sm:grid-cols-3">
       {items.map((s) => (
         <Card key={s.label} className="p-5">
-          <dt className="text-ink-500 text-sm">{s.label}</dt>
-          <dd className="font-heading text-navy-900 mt-1 text-3xl font-bold">
+          <dt className="text-sm text-ink-500">{s.label}</dt>
+          <dd className="mt-1 font-heading text-3xl font-bold text-navy-900">
             {s.value ?? <Skeleton className="h-9 w-24" />}
           </dd>
         </Card>
@@ -89,12 +90,12 @@ function SessionList({
       ) : !items?.length ? (
         <EmptyState title={empty} />
       ) : (
-        <ul className="divide-ink-100 divide-y">
+        <ul className="divide-y divide-ink-100">
           {items.map(({ session, program_title, company_name }) => (
             <li key={session.id} className="flex items-center justify-between gap-3 px-5 py-3">
               <div className="min-w-0">
-                <p className="text-navy-900 truncate font-medium">{session.title}</p>
-                <p className="text-ink-500 truncate text-sm">
+                <p className="truncate font-medium text-navy-900">{session.title}</p>
+                <p className="truncate text-sm text-ink-500">
                   {program_title} · {company_name}
                 </p>
               </div>
@@ -103,7 +104,7 @@ function SessionList({
                 {live ? (
                   <Badge tone="green">● Live</Badge>
                 ) : (
-                  <code className="text-ink-600 text-sm" aria-label={`Join code ${session.join_code}`}>
+                  <code className="text-sm text-ink-600" aria-label={`Join code ${session.join_code}`}>
                     {session.join_code}
                   </code>
                 )}
@@ -167,10 +168,14 @@ function RecentPrograms({ programs, loading }: { programs?: Program[]; loading: 
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-ink-100 divide-y">
+            <tbody className="divide-y divide-ink-100">
               {programs.map((p) => (
                 <tr key={p.id}>
-                  <td className="text-navy-900 px-5 py-3 font-medium">{p.title}</td>
+                  <td className="px-5 py-3 font-medium text-navy-900">
+                    <Link href={`/admin/programs/${p.id}`} className="hover:underline">
+                      {p.title}
+                    </Link>
+                  </td>
                   <td className="px-5 py-3">{p.company.name}</td>
                   <td className="px-5 py-3 whitespace-nowrap">{formatDateRange(p.start_date, p.end_date)}</td>
                   <td className="px-5 py-3">{p.trainers.map((t) => t.name).join(", ") || "–"}</td>

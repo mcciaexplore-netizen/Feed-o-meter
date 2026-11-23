@@ -39,16 +39,16 @@ export function Dialog({
         if (e.target === ref.current) onClose();
       }}
       className={cn(
-        "text-ink-900 backdrop:bg-navy-950/50 m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl bg-white p-0 shadow-(--shadow-pop)",
+        "m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl bg-white p-0 text-ink-900 shadow-(--shadow-pop) backdrop:bg-navy-950/50",
         className,
       )}
     >
       {open && (
         <div className="p-6">
-          <h2 id={titleId} className="text-navy-900 text-lg font-semibold">
+          <h2 id={titleId} className="text-lg font-semibold text-navy-900">
             {title}
           </h2>
-          {description && <div className="text-ink-600 mt-1.5 text-sm">{description}</div>}
+          {description && <div className="mt-1.5 text-sm text-ink-600">{description}</div>}
           {children && <div className="mt-4">{children}</div>}
           {footer && <div className="mt-6 flex flex-wrap justify-end gap-2">{footer}</div>}
         </div>

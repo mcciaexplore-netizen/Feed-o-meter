@@ -27,7 +27,7 @@ export function Logo({
         </span>
       )}
       {showProduct && (
-        <span className={cn("font-heading flex items-center gap-1.5 text-lg font-semibold", fg)}>
+        <span className={cn("flex items-center gap-1.5 font-heading text-lg font-semibold", fg)}>
           <PulseMark className="size-5" />
           Pulse
         </span>
@@ -55,7 +55,7 @@ export function PulseMark({ className }: { className?: string }) {
 
 /** Client company logo shown next to MCCIA (per-program option). */
 export function ClientLogo({ url, name, className }: { url: string | null; name: string; className?: string }) {
-  if (!url) return <span className={cn("font-heading text-ink-600 text-base font-semibold", className)}>{name}</span>;
+  if (!url) return <span className={cn("font-heading text-base font-semibold text-ink-600", className)}>{name}</span>;
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={url} alt={name} className={cn("h-8 w-auto object-contain", className)} />;
 }

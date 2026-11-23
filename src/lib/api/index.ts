@@ -44,16 +44,48 @@ export const programsApi = {
     call("listProgramParticipants", { params: { id }, query }),
   links: (id: string) => call("listProgramLinks", { params: { id } }),
   regenerateToken: (id: string, participantId: string) => call("regenerateToken", { params: { id, participantId } }),
+  linkWalkin: (id: string, participantId: string, registeredParticipantId: string) =>
+    call("linkWalkin", { params: { id, participantId }, body: { registered_participant_id: registeredParticipantId } }),
+  markReviewed: (id: string, participantId: string) => call("markReviewed", { params: { id, participantId } }),
   sessions: (id: string) => call("listProgramSessions", { params: { id } }),
+  createSession: (id: string, body: B<"createSession">) => call("createSession", { params: { id }, body }),
 };
 
 export const decksApi = {
   list: (query?: Q<"listDecks">) => call("listDecks", { query }),
   get: (id: string) => call("getDeck", { params: { id } }),
+  create: (body: B<"createDeck">) => call("createDeck", { body }),
+  update: (id: string, body: B<"updateDeck">) => call("updateDeck", { params: { id }, body }),
+  remove: (id: string) => call("deleteDeck", { params: { id } }),
+  duplicate: (id: string, body: B<"duplicateDeck"> = {}) => call("duplicateDeck", { params: { id }, body }),
+  reorder: (id: string, slideIds: string[]) => call("reorderSlides", { params: { id }, body: { slide_ids: slideIds } }),
+};
+
+export const slidesApi = {
+  create: (deckId: string, body: B<"createSlide">) => call("createSlide", { params: { id: deckId }, body }),
+  update: (id: string, body: B<"updateSlide">) => call("updateSlide", { params: { id }, body }),
+  remove: (id: string) => call("deleteSlide", { params: { id } }),
+  duplicate: (id: string) => call("duplicateSlide", { params: { id } }),
+};
+
+export const mediaApi = {
+  /** Upload an image (multipart). Returns the stored asset with its public URL. */
+  upload: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return call("uploadMedia", { body: form as unknown as B<"uploadMedia"> });
+  },
+};
+
+export const teamApi = {
+  list: () => call("listAdminUsers", {}),
+  create: (body: B<"createAdminUser">) => call("createAdminUser", { body }),
+  update: (id: string, body: B<"updateAdminUser">) => call("updateAdminUser", { params: { id }, body }),
 };
 
 export const sessionsApi = {
   get: (id: string) => call("getSession", { params: { id } }),
+  update: (id: string, body: B<"updateSession">) => call("updateSession", { params: { id }, body }),
   live: (id: string, signal?: AbortSignal) => call("liveState", { params: { id }, signal }),
 };
 

@@ -11,10 +11,10 @@ import { cn } from "@/lib/cn";
 /** Nav items. `phase` marks screens that are built in a later phase (shown disabled until then). */
 const NAV: { href: string; label: string; phase?: number }[] = [
   { href: "/admin", label: "Dashboard" },
-  { href: "/admin/programs", label: "Programs", phase: 2 },
-  { href: "/admin/companies", label: "Companies", phase: 2 },
-  { href: "/admin/trainers", label: "Trainers", phase: 2 },
-  { href: "/admin/templates", label: "Templates", phase: 2 },
+  { href: "/admin/programs", label: "Programs" },
+  { href: "/admin/companies", label: "Companies" },
+  { href: "/admin/trainers", label: "Trainers" },
+  { href: "/admin/templates", label: "Templates" },
 ];
 
 const ROLE_LABEL = { super_admin: "Super admin", admin: "Admin", presenter: "Presenter" } as const;
@@ -29,7 +29,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
 
   if (status !== "signed_in" || !user) {
     return (
-      <div className="text-navy-700 flex min-h-screen items-center justify-center">
+      <div className="flex min-h-screen items-center justify-center text-navy-700">
         <Spinner label="Loading" />
       </div>
     );
@@ -43,33 +43,34 @@ export function AdminShell({ children }: { children: ReactNode }) {
       >
         Skip to content
       </a>
-      <aside className="bg-navy-900 hidden w-60 shrink-0 flex-col px-4 py-5 text-white md:flex">
+      <aside className="hidden w-60 shrink-0 flex-col bg-navy-900 px-4 py-5 text-white md:flex">
         <Link href="/admin" className="px-2">
           <Logo tone="light" />
         </Link>
         <Suspense fallback={null}>
           <Nav />
         </Suspense>
-        <div className="border-navy-700 mt-auto border-t px-2 pt-4 text-sm">
+        <div className="mt-auto border-t border-navy-700 px-2 pt-4 text-sm">
           <p className="font-medium">{user.name}</p>
           <p className="text-navy-300">{ROLE_LABEL[user.role]}</p>
           <button
             type="button"
             onClick={() => void logout()}
-            className="text-navy-200 mt-3 underline-offset-2 hover:text-white hover:underline"
+            className="mt-3 text-navy-200 underline-offset-2 hover:text-white hover:underline"
           >
             Sign out
           </button>
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="border-ink-200 flex items-center justify-between border-b bg-white px-4 py-3 md:hidden">
+        <header className="flex items-center justify-between border-b border-ink-200 bg-white px-4 py-3 md:hidden">
           <Logo />
-          <button type="button" onClick={() => void logout()} className="text-ink-600 text-sm">
+          <button type="button" onClick={() => void logout()} className="text-sm text-ink-600">
             Sign out
           </button>
         </header>
-        <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 md:px-8 md:py-8">
+        {/* Page width comes from the route group: (standard) pages are centred, the deck editor is full width. */}
+        <main id="main" className="flex min-w-0 flex-1 flex-col">
           {children}
         </main>
       </div>
@@ -87,11 +88,11 @@ function Nav() {
           return (
             <span
               key={item.href}
-              className="text-navy-300 flex items-center justify-between rounded-lg px-3 py-2 text-sm"
+              className="flex items-center justify-between rounded-lg px-3 py-2 text-sm text-navy-300"
               aria-disabled
             >
               {item.label}
-              <span className="bg-navy-700 text-navy-100 rounded-full px-2 py-0.5 text-xs font-medium">
+              <span className="rounded-full bg-navy-700 px-2 py-0.5 text-xs font-medium text-navy-100">
                 Phase {item.phase}
               </span>
             </span>
@@ -126,8 +127,8 @@ export function PageHeader({
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-navy-900 text-2xl font-bold">{title}</h1>
-        {description && <p className="text-ink-500 mt-1 text-sm">{description}</p>}
+        <h1 className="text-2xl font-bold text-navy-900">{title}</h1>
+        {description && <p className="mt-1 text-sm text-ink-500">{description}</p>}
       </div>
       {actions && <div className="flex gap-2">{actions}</div>}
     </div>

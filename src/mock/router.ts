@@ -4,6 +4,10 @@ import { isMockEnabled } from "@/lib/env";
 import { adminHandlers, type Handler } from "./handlers/admin";
 import { participantHandlers } from "./handlers/participant";
 import { walkinHandlers } from "./handlers/walkins";
+import { deckHandlers, MEDIA_DIR } from "./handlers/decks";
+import { teamHandlers } from "./handlers/team";
+import fs from "node:fs";
+import path from "node:path";
 import { devHandlers } from "./handlers/dev";
 import {
   MockError,
@@ -17,7 +21,13 @@ import {
 } from "./http";
 import { db, persist } from "./store";
 
-const handlers: Partial<Record<EndpointId, Handler>> = { ...adminHandlers, ...participantHandlers, ...walkinHandlers };
+const handlers: Partial<Record<EndpointId, Handler>> = {
+  ...adminHandlers,
+  ...participantHandlers,
+  ...walkinHandlers,
+  ...deckHandlers,
+  ...teamHandlers,
+};
 
 interface Compiled {
   id: EndpointId;
@@ -49,6 +59,9 @@ export async function handleMock(req: Request, path: string): Promise<Response> 
   const d = db();
   const url = new URL(req.url);
   const method = req.method.toUpperCase();
+
+  // mock-only: uploaded images (a real backend serves these from object storage / CDN)
+  if (method === "GET" && path.startsWith("/_media/")) return serveMedia(path.slice("/_media/".length));
 
   // mock-only developer endpoints (not part of the contract)
   if (path.startsWith("/_dev/")) {
@@ -134,4 +147,28 @@ export async function handleMock(req: Request, path: string): Promise<Response> 
     console.error("[mock] unhandled error", err);
     return errorResponse("INTERNAL_ERROR");
   }
+}
+
+const MEDIA_MIME: Record<string, string> = {
+  ".jpg": "image/jpeg",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+  ".svg": "image/svg+xml",
+};
+
+function serveMedia(file: string): Response {
+  if (!/^[0-9a-f-]{36}\.(jpg|png|webp|gif|svg)$/.test(file)) return errorResponse("NOT_FOUND");
+  const full = path.join(MEDIA_DIR, file);
+  if (!fs.existsSync(full)) return errorResponse("NOT_FOUND");
+  const ext = path.extname(file);
+  return new Response(fs.readFileSync(full), {
+    headers: {
+      "Content-Type": MEDIA_MIME[ext]!,
+      "Cache-Control": "public, max-age=31536000, immutable",
+      // uploaded SVGs must never run scripts
+      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
 }

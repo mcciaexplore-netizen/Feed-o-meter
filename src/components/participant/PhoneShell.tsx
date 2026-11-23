@@ -10,7 +10,7 @@ export function PhoneShell({
   client?: { name: string; logo_url: string | null } | null;
 }) {
   return (
-    <div className="bg-ink-50 flex min-h-dvh flex-col">
+    <div className="flex min-h-dvh flex-col bg-ink-50">
       <header className="flex items-center justify-between gap-3 bg-white px-4 py-3 shadow-(--shadow-card)">
         <Logo />
         {client && <ClientLogo url={client.logo_url} name={client.name} className="max-w-[40%] truncate text-sm" />}
@@ -37,7 +37,7 @@ export function PhoneMessage({
         className={
           tone === "warn"
             ? "mx-auto mb-4 grid size-14 place-items-center rounded-full bg-amber-100 text-amber-700"
-            : "bg-navy-50 text-navy-600 mx-auto mb-4 grid size-14 place-items-center rounded-full"
+            : "mx-auto mb-4 grid size-14 place-items-center rounded-full bg-navy-50 text-navy-600"
         }
         aria-hidden
       >
@@ -69,8 +69,8 @@ export function PhoneMessage({
           </svg>
         )}
       </div>
-      <h1 className="text-navy-900 text-xl font-bold">{title}</h1>
-      {body && <p className="text-ink-600 mt-2">{body}</p>}
+      <h1 className="text-xl font-bold text-navy-900">{title}</h1>
+      {body && <p className="mt-2 text-ink-600">{body}</p>}
       {action && <div className="mt-6">{action}</div>}
     </div>
   );

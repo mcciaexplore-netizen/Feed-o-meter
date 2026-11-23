@@ -49,7 +49,7 @@ export function JoinForm() {
         </p>
       )}
       <div className="rounded-2xl bg-white p-6 shadow-(--shadow-card)">
-        <h1 className="text-navy-900 text-2xl font-bold">{t("join.title")}</h1>
+        <h1 className="text-2xl font-bold text-navy-900">{t("join.title")}</h1>
         <form onSubmit={onSubmit} className="mt-6 space-y-5" noValidate>
           <TextField
             label={t("join.code")}
@@ -61,7 +61,7 @@ export function JoinForm() {
             required
             value={code}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-            className="font-heading h-14 text-center text-3xl tracking-[0.4em]"
+            className="h-14 text-center font-heading text-3xl tracking-[0.4em]"
           />
           <TextField
             label={t("join.mobile")}

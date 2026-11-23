@@ -128,3 +128,36 @@ export function slideDefaults(type: SlideType): SlideDefaults {
       return { ...base, title: "Join on your phone" };
   }
 }
+
+/** How many options each type allows, and of which kind (editor and backend enforce the same limits). */
+export const OPTION_RULES: Partial<Record<SlideType, { kind: OptionKind; min: number; max: number; noun: string }>> = {
+  multiple_choice: { kind: "option", min: 2, max: 10, noun: "option" },
+  ranking: { kind: "option", min: 2, max: 10, noun: "item" },
+  hundred_points: { kind: "option", min: 2, max: 10, noun: "option" },
+  grid_2x2: { kind: "option", min: 1, max: 10, noun: "item" },
+  scales: { kind: "statement", min: 1, max: 10, noun: "statement" },
+  quick_form: { kind: "form_field", min: 1, max: 10, noun: "field" },
+  quiz_select: { kind: "option", min: 2, max: 6, noun: "answer" },
+  quiz_type_answer: { kind: "accepted_answer", min: 1, max: 10, noun: "accepted answer" },
+};
+
+/** Slide type picker groups. join_instructions is added automatically, so it is not offered. */
+export const SLIDE_TYPE_GROUPS: { title: string; types: SlideType[] }[] = [
+  {
+    title: "Feedback and polls",
+    types: [
+      "multiple_choice",
+      "scales",
+      "open_ended",
+      "word_cloud",
+      "ranking",
+      "qna",
+      "hundred_points",
+      "grid_2x2",
+      "guess_number",
+      "quick_form",
+    ],
+  },
+  { title: "Quiz", types: ["quiz_select", "quiz_type_answer", "leaderboard"] },
+  { title: "Content", types: ["heading", "paragraph", "bullets", "image", "video", "big_number", "quote"] },
+];

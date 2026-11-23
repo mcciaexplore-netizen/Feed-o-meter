@@ -10,7 +10,7 @@ export default function ParticipantHomePage() {
     <Suspense
       fallback={
         <PhoneShell>
-          <div className="skeleton h-28 rounded-2xl" />
+          <div className="h-28 skeleton rounded-2xl" />
         </PhoneShell>
       }
     >

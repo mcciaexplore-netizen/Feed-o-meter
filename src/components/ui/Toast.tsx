@@ -34,7 +34,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               "pointer-events-auto rounded-lg px-4 py-2.5 text-sm font-medium shadow-(--shadow-pop)",
               t.tone === "success" && "bg-navy-900 text-white",
               t.tone === "error" && "bg-danger-600 text-white",
-              t.tone === "info" && "text-navy-900 ring-ink-200 bg-white ring-1",
+              t.tone === "info" && "bg-white text-navy-900 ring-1 ring-ink-200",
             )}
           >
             {t.message}
