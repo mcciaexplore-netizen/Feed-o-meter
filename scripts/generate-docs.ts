@@ -59,6 +59,7 @@ async function main() {
   const { walkinHandlers } = await import("../src/mock/handlers/walkins");
   const { deckHandlers } = await import("../src/mock/handlers/decks");
   const { teamHandlers } = await import("../src/mock/handlers/team");
+  const { liveHandlers } = await import("../src/mock/handlers/live");
   const { laterPhaseExamples } = await import("./contract-examples");
   const { ERROR_CODES } = S;
 
@@ -242,6 +243,7 @@ async function main() {
     ...walkinHandlers,
     ...deckHandlers,
     ...teamHandlers,
+    ...liveHandlers,
   } as Record<string, (ctx: unknown) => unknown>;
   const trim = (v: unknown, max = 2): unknown => {
     if (Array.isArray(v)) return v.slice(0, max).map((x) => trim(x, max));

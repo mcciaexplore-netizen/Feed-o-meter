@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { Logo } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/Button";
@@ -20,14 +20,17 @@ const MOCK_LOGINS = [
 export function LoginForm() {
   const { login, status } = useAuth();
   const router = useRouter();
+  const nextParam = useSearchParams().get("next");
+  // only allow returning to our own pages
+  const next = nextParam && /^\/(admin|present)(\/|$)/.test(nextParam) ? nextParam : "/admin";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (status === "signed_in") router.replace("/admin");
-  }, [status, router]);
+    if (status === "signed_in") router.replace(next);
+  }, [status, router, next]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -35,7 +38,7 @@ export function LoginForm() {
     setBusy(true);
     try {
       await login(email.trim(), password);
-      router.replace("/admin");
+      router.replace(next);
     } catch (err) {
       setError(isApiError(err) ? err.userMessage : "Could not sign in. Please try again.");
     } finally {

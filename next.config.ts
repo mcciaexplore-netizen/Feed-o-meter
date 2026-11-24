@@ -16,6 +16,8 @@ function lanHosts(): string[] {
 const hasLogo = fs.existsSync(path.join(process.cwd(), "public", "brand", "mccia-logo.svg"));
 
 const nextConfig: NextConfig = {
+  // `npm run preview:lan` builds into its own folder so it never mixes with dev or normal builds
+  distDir: process.env.PULSE_DIST_DIR || ".next",
   cacheComponents: true,
   partialPrefetching: true,
   allowedDevOrigins: lanHosts(),

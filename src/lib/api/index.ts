@@ -86,6 +86,16 @@ export const teamApi = {
 export const sessionsApi = {
   get: (id: string) => call("getSession", { params: { id } }),
   update: (id: string, body: B<"updateSession">) => call("updateSession", { params: { id }, body }),
+  start: (id: string) => call("startSession", { params: { id } }),
+  end: (id: string) => call("endSession", { params: { id } }),
+  reopen: (id: string) => call("reopenSession", { params: { id } }),
+  control: (id: string, body: B<"controlSession">) => call("controlSession", { params: { id }, body }),
+  responders: (id: string, slideId: string) => call("slideResponders", { params: { id, slideId } }),
+  leaderboard: (id: string) => call("leaderboard", { params: { id } }),
+  moderateQna: (questionId: string, status: B<"moderateQna">["status"]) =>
+    call("moderateQna", { params: { id: questionId }, body: { status } }),
+  moderateResponse: (responseId: string, moderation_status: B<"moderateResponse">["moderation_status"]) =>
+    call("moderateResponse", { params: { id: responseId }, body: { moderation_status } }),
   live: (id: string, signal?: AbortSignal) => call("liveState", { params: { id }, signal }),
 };
 
@@ -95,6 +105,9 @@ export const participantApi = {
   reportWrongPerson: (body: B<"reportWrongPerson">, participantToken?: string) =>
     call("reportWrongPerson", { body, participantToken }),
   state: (sessionId: string, signal?: AbortSignal) => call("participantState", { params: { id: sessionId }, signal }),
+  submit: (sessionId: string, body: B<"submitResponse">) => call("submitResponse", { params: { id: sessionId }, body }),
+  ask: (sessionId: string, body: B<"createQna">) => call("createQna", { params: { id: sessionId }, body }),
+  upvote: (questionId: string) => call("upvoteQna", { params: { id: questionId } }),
 };
 
 export { ApiError, isApiError } from "./errors";

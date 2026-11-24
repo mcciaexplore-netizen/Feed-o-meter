@@ -8,8 +8,8 @@ This repository is the **frontend** (Next.js) plus a **mock backend** for local 
 |---|---|
 | 1. Foundation + handover docs | ✅ done |
 | 2. Admin basics + deck editor | ✅ done |
-| 3. Live sessions | next |
-| 4. Quiz + self-paced | |
+| 3. Live sessions | ✅ done |
+| 4. Quiz + self-paced | next |
 | 5. Reports | |
 | 6. Polish and handover | |
 
@@ -49,11 +49,53 @@ Open http://localhost:3000. Local development uses the **mock backend** automati
 - **Dev tools**: http://localhost:3000/dev. Shows the LAN address for your phone, sample participant links, join codes, and a **Reset seed data** button.
 - **Design system**: http://localhost:3000/dev/ui
 
+### Run a live session
+
+1. **Programs → a program → Sessions → New session**: choose a template and pick **Presenter-paced**.
+2. Click **Present**. This opens the presenter view (your laptop screen).
+3. Click **Open projector window**, drag that window to the projector and press **F** for full screen.
+4. Click **Start session**. Phones on their links, or on the join page with the code, follow your slides.
+
+**Projector keys:**
+- `→` / `Space`: next slide; `←`: back
+- `H`: show or hide results
+- `L`: lock voting
+- `Q`: full-screen QR code
+- `F`: full screen
+
+The presenter view has the same keys, plus:
+- the not-responded list (names, laptop only)
+- speaker notes
+- moderation for open-ended answers and Q&A
+- reset and end session
+
+**Self-paced sessions** open and close from the Sessions tab ("Open for answers" / "Close"). Their phone screens arrive in Phase 4.
+
+### Check that the screens keep up with a big batch
+
+With `npm run dev` running and a presenter-paced session created:
+
+```powershell
+npm run simulate -- --session <join code> --count 100 --advance 15 --start
+```
+
+- This simulates 100 phones answering at the same time, moving to the next slide every 15 seconds.
+- Watch the projector and presenter view while it runs.
+- It prints response times and any errors every 5 seconds.
+- Simulated people are added to the program as "Sim Participant 31"…; **Reset seed data** removes them.
+
 ### Test on your phone (same Wi-Fi)
 
-1. Run `npm run dev:lan`. This listens on all network interfaces.
-2. Open **Dev tools** on the laptop and scan the QR code with your phone, or type the `http://192.168.x.x:3000` address it shows.
-3. Open a sample participant link on the phone.
+For a realistic speed on a phone, use the preview build:
+
+```powershell
+npm run preview:lan
+```
+
+This builds the app (about a minute) and prints the address for your phone, e.g. `http://192.168.1.20:3000`. It still uses the mock data. `npm run dev:lan` also works, but development code is slow on phones.
+
+1. Open **Dev tools** (`/dev`) on the laptop and scan the QR code with your phone, or type the address it shows.
+2. Open a sample participant link on the phone.
 
 If the phone cannot connect:
 - **Windows**: allow Node.js through the firewall when Windows asks. If you missed the prompt: Windows Security → Firewall → Allow an app → Node.js → tick *Private*. Make sure your Wi-Fi is set as a *Private* network.
@@ -75,6 +117,8 @@ If the phone cannot connect:
 | `npm run typecheck` | TypeScript check |
 | `npm run lint` | ESLint |
 | `npm test` | Unit tests (Vitest): scoring formula, mobile cleaning, name matching, clock sync, join-code identity, walk-in linking |
+| `npm run preview:lan` | Production build with the mock backend, served to phones on your Wi-Fi (fast, realistic) |
+| `npm run simulate -- --session <code>` | Simulate 50 (or `--count N`) phones answering a live session at once |
 | `npm run smoke -- http://localhost:3000` | Calls every mock endpoint built so far and checks the answers (needs `npm run dev` running) |
 | `npm run docs` | Regenerate `docs/openapi.yaml`, `docs/API-CONTRACT.md` and the slide JSON section of `docs/DATABASE-SCHEMA.md` from the code |
 | `npm run docs:lint` | Validate `docs/openapi.yaml` |

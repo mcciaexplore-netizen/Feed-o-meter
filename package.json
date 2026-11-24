@@ -16,7 +16,9 @@
     "docs": "tsx scripts/generate-docs.ts",
     "docs:lint": "redocly lint docs/openapi.yaml --config redocly.yaml",
     "check": "npm run typecheck && npm run lint && npm run test && npm run build",
-    "smoke": "tsx scripts/smoke-mock.ts"
+    "smoke": "tsx scripts/smoke-mock.ts",
+    "simulate": "tsx scripts/simulate-participants.ts",
+    "preview:lan": "node scripts/preview-lan.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -36,7 +38,6 @@
     "@playwright/test": "^1.65.1",
     "@redocly/cli": "^2.82.0",
     "@tailwindcss/turbopack": "4.3.3",
-    "@types/d3-cloud": "^1.2.9",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",

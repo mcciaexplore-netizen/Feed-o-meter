@@ -94,7 +94,15 @@ function SessionList({
           {items.map(({ session, program_title, company_name }) => (
             <li key={session.id} className="flex items-center justify-between gap-3 px-5 py-3">
               <div className="min-w-0">
-                <p className="truncate font-medium text-navy-900">{session.title}</p>
+                <p className="truncate font-medium text-navy-900">
+                  {live && session.pace_mode === "presenter" ? (
+                    <Link href={`/present/${session.id}/presenter`} className="hover:underline">
+                      {session.title}
+                    </Link>
+                  ) : (
+                    session.title
+                  )}
+                </p>
                 <p className="truncate text-sm text-ink-500">
                   {program_title} · {company_name}
                 </p>

@@ -3,3 +3,4 @@ node_modules
 .mock-data
 package-lock.json
 docs/openapi.yaml
+.next-preview

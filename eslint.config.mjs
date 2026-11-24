@@ -22,7 +22,7 @@ const eslintConfig = defineConfig([
     files: ["src/lib/api/**", "src/lib/realtime/**", "src/mock/**", "scripts/**", "e2e/**"],
     rules: { "no-restricted-globals": "off" },
   },
-  globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts", ".mock-data/**", "docs/**"]),
+  globalIgnores([".next/**", ".next-preview/**", "out/**", "build/**", "next-env.d.ts", ".mock-data/**", "docs/**"]),
 ]);
 
 export default eslintConfig;

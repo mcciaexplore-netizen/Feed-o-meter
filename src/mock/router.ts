@@ -6,6 +6,7 @@ import { participantHandlers } from "./handlers/participant";
 import { walkinHandlers } from "./handlers/walkins";
 import { deckHandlers, MEDIA_DIR } from "./handlers/decks";
 import { teamHandlers } from "./handlers/team";
+import { liveHandlers } from "./handlers/live";
 import fs from "node:fs";
 import path from "node:path";
 import { devHandlers } from "./handlers/dev";
@@ -27,6 +28,7 @@ const handlers: Partial<Record<EndpointId, Handler>> = {
   ...walkinHandlers,
   ...deckHandlers,
   ...teamHandlers,
+  ...liveHandlers,
 };
 
 interface Compiled {

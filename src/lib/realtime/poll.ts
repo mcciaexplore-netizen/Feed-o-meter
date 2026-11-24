@@ -17,7 +17,6 @@ export const pollDriver: RealtimeDriver = {
     let failures = 0;
     let online = true;
     let lastVersion = -1;
-    let lastServerNow = "";
 
     const fetchOnce = () =>
       channel.kind === "presenter"
@@ -49,16 +48,17 @@ export const pollDriver: RealtimeDriver = {
           online = true;
           h.onConnectionChange?.(true);
         }
-        // Skip identical states, but always pass on states with a new server_now
-        // when a quiz is running so countdowns stay in sync.
-        if (state.version !== lastVersion || state.server_now !== lastServerNow) {
+        // Phones: skip states whose version did not change, unless a quiz timer is running (countdown sync).
+        // Presenter screens: always pass on (online count changes without a version bump).
+        const running = state.slide_state?.quiz_status === "running";
+        if (channel.kind === "presenter" || running || state.version !== lastVersion) {
           lastVersion = state.version;
-          lastServerNow = state.server_now;
           h.onState(state);
         }
       } catch (err) {
         if ((err as Error)?.name === "AbortError") return;
         failures += 1;
+        lastVersion = -1; // after an error, always deliver the next good state (clears the error on screen)
         if (err instanceof ApiError) {
           if (err.isNetwork && online) {
             online = false;

@@ -34,7 +34,7 @@ export function JoinForm() {
     try {
       const res = await participantApi.join({ join_code: code, mobile, name });
       setParticipantToken(res.token);
-      router.replace(`/p/${res.token}`);
+      router.replace(`/p/${res.token}/s/${res.session_id}`);
     } catch (err) {
       setError(isApiError(err) ? err.userMessage : t("error.generic"));
       setBusy(false);

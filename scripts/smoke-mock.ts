@@ -529,3 +529,5 @@ main().catch((e) => {
   console.error(e);
   process.exit(1);
 });
+
+export {}; // a module, so its top-level names do not clash with other scripts

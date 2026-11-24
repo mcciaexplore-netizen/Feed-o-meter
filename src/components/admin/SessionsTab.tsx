@@ -10,7 +10,7 @@ import { useAuth } from "@/lib/auth/AuthProvider";
 import { formatDateTime, fromLocalInput, toLocalInput } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { Badge, Card, EmptyState, ErrorNotice, Skeleton } from "@/components/ui/Card";
-import { Dialog } from "@/components/ui/Dialog";
+import { ConfirmDialog, Dialog } from "@/components/ui/Dialog";
 import { SelectField, TextField, Toggle } from "@/components/ui/Field";
 import { useToast } from "@/components/ui/Toast";
 import { Table, Td, Th, errorMessage, fieldErrors, useCopy } from "./common";
@@ -25,6 +25,26 @@ export function SessionsTab({ program }: { program: Program }) {
   const toast = useToast();
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Session | null>(null);
+  const [lifecycle, setLifecycle] = useState<{ session: Session; action: "start" | "end" | "reopen" } | null>(null);
+  const qc = useQueryClient();
+  const change = useMutation({
+    mutationFn: ({ session, action }: { session: Session; action: "start" | "end" | "reopen" }) =>
+      action === "start"
+        ? sessionsApi.start(session.id)
+        : action === "end"
+          ? sessionsApi.end(session.id)
+          : sessionsApi.reopen(session.id),
+    onSuccess: (_r, v) => {
+      void qc.invalidateQueries({ queryKey: qk.programSessions(program.id) });
+      void qc.invalidateQueries({ queryKey: qk.dashboard });
+      toast(v.action === "start" ? "Open for answers" : v.action === "end" ? "Closed" : "Reopened");
+      setLifecycle(null);
+    },
+    onError: (e) => {
+      toast(errorMessage(e), "error");
+      setLifecycle(null);
+    },
+  });
   const list = useQuery({ queryKey: qk.programSessions(program.id), queryFn: () => programsApi.sessions(program.id) });
 
   async function copyLinks(s: Session) {
@@ -117,15 +137,59 @@ export function SessionsTab({ program }: { program: Program }) {
                   <Button size="sm" variant="ghost" onClick={() => void copyLinks(s)}>
                     Copy links
                   </Button>
-                  <Button size="sm" variant="ghost" disabled title="Presenting arrives in Phase 3">
-                    Present
-                  </Button>
+                  {s.pace_mode === "presenter" ? (
+                    <Link
+                      href={`/present/${s.id}/presenter`}
+                      className="inline-flex h-8 items-center rounded-md bg-green-700 px-3 text-sm font-medium text-white hover:bg-green-800"
+                    >
+                      Present
+                    </Link>
+                  ) : (
+                    canManage && (
+                      <Button
+                        size="sm"
+                        variant={s.status === "draft" ? "primary" : "ghost"}
+                        onClick={() =>
+                          setLifecycle({
+                            session: s,
+                            action: s.status === "draft" ? "start" : s.status === "live" ? "end" : "reopen",
+                          })
+                        }
+                      >
+                        {s.status === "draft" ? "Open for answers" : s.status === "live" ? "Close" : "Reopen"}
+                      </Button>
+                    )
+                  )}
                 </Td>
               </tr>
             ))}
           </tbody>
         </Table>
       )}
+      <ConfirmDialog
+        open={!!lifecycle}
+        danger={lifecycle?.action === "end"}
+        onCancel={() => setLifecycle(null)}
+        onConfirm={() => lifecycle && change.mutate(lifecycle)}
+        loading={change.isPending}
+        title={
+          lifecycle?.action === "start"
+            ? `Open "${lifecycle.session.title}" for answers?`
+            : lifecycle?.action === "end"
+              ? `Close "${lifecycle?.session.title}"?`
+              : `Reopen "${lifecycle?.session.title}"?`
+        }
+        body={
+          lifecycle?.action === "start"
+            ? "Participants can answer from their links until you close it (or until the closing time, if set)."
+            : lifecycle?.action === "end"
+              ? "No more answers are accepted. Phones show a thank-you message. You can reopen it later."
+              : "Participants can answer again. If its join code is now used by another session, it gets a new code."
+        }
+        confirmLabel={
+          lifecycle?.action === "start" ? "Open for answers" : lifecycle?.action === "end" ? "Close" : "Reopen"
+        }
+      />
       {creating && <SessionDialog program={program} session={null} onClose={() => setCreating(false)} />}
       {editing && <SessionDialog program={program} session={editing} onClose={() => setEditing(null)} />}
     </Card>

@@ -5,10 +5,11 @@
  */
 import { QRCodeSVG } from "qrcode.react";
 import type { ReactNode } from "react";
-import { getSettings, type SlideLayout, type SlideType, type ThemeName } from "@/lib/schemas";
+import { getSettings, type SlideLayout, type SlideResults, type SlideType, type ThemeName } from "@/lib/schemas";
 import { FormFieldMeta } from "@/lib/schemas/slides";
 import { cn } from "@/lib/cn";
 import { QUIZ_COLOR_CLASSES, QuizShape, type QuizColor, type QuizShapeName } from "./QuizShape";
+import { ResultsView } from "./results/ResultsView";
 import { SlideFrame } from "./SlideFrame";
 
 export interface ViewOption {
@@ -32,6 +33,10 @@ export interface ViewSlide {
 
 export interface SlideViewProps {
   slide: ViewSlide;
+  /** Live results (projector / presenter). Omit for the editor preview. */
+  results?: SlideResults | null;
+  /** Results exist but the presenter has hidden them: show a neutral "hidden" state. */
+  resultsHidden?: boolean;
   theme: ThemeName;
   joinCode?: string;
   joinUrl?: string;
@@ -51,6 +56,8 @@ const muted = "text-(--slide-muted)";
 export function SlideView({
   slide,
   theme,
+  results,
+  resultsHidden,
   joinCode = "123 456",
   joinUrl = "pulse.mccia.org.in/join",
   showCorrect,
@@ -59,7 +66,10 @@ export function SlideView({
 }: SlideViewProps) {
   const hasImage = !!slide.image_url && slide.type !== "image";
   const layout = hasImage ? slide.layout : "default";
-  const body = (
+  const live = !!results && !CONTENT_ONLY.has(slide.type);
+  const body = live ? (
+    <LiveBody slide={slide} results={results} hidden={!!resultsHidden} />
+  ) : (
     <Body
       slide={slide}
       joinCode={joinCode}
@@ -95,6 +105,42 @@ export function SlideView({
         )}
       </div>
     </SlideFrame>
+  );
+}
+
+const CONTENT_ONLY = new Set<SlideType>([
+  "heading",
+  "paragraph",
+  "bullets",
+  "image",
+  "video",
+  "big_number",
+  "quote",
+  "join_instructions",
+]);
+
+function LiveBody({ slide, results, hidden }: { slide: ViewSlide; results: SlideResults; hidden: boolean }) {
+  const isQuiz = slide.type === "quiz_select" || slide.type === "quiz_type_answer";
+  return (
+    <>
+      <div className="flex items-start justify-between gap-[2cqw]">
+        <Title>{slide.title || (slide.type === "leaderboard" ? "Leaderboard" : "")}</Title>
+        {isQuiz && slide.time_limit_sec && <Timer seconds={slide.time_limit_sec} />}
+      </div>
+      {slide.description && slide.type !== "leaderboard" && <Desc>{slide.description}</Desc>}
+      {hidden && slide.type !== "leaderboard" ? (
+        <div className="m-auto flex flex-col items-center gap-[1cqw] text-center">
+          <span className="font-heading text-[8cqw] leading-none font-extrabold text-(--slide-accent)">
+            {results.total_responses}
+          </span>
+          <span className={cn("text-[2.2cqw]", muted)}>
+            {results.type === "qna" ? "questions" : "answers"} so far · results hidden
+          </span>
+        </div>
+      ) : (
+        <ResultsView slide={slide} results={results} />
+      )}
+    </>
   );
 }
 
