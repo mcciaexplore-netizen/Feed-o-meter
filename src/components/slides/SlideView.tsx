@@ -3,11 +3,14 @@
  * same slide reads well at any size. Phase 2 shows the empty "waiting for answers" state; Phase 3 adds live results.
  * Never shows participant names.
  */
+"use client";
+
 import { QRCodeSVG } from "qrcode.react";
 import type { ReactNode } from "react";
 import { getSettings, type SlideLayout, type SlideResults, type SlideType, type ThemeName } from "@/lib/schemas";
 import { FormFieldMeta } from "@/lib/schemas/slides";
 import { cn } from "@/lib/cn";
+import { useCountdown } from "@/lib/realtime/useCountdown";
 import { QUIZ_COLOR_CLASSES, QuizShape, type QuizColor, type QuizShapeName } from "./QuizShape";
 import { ResultsView } from "./results/ResultsView";
 import { SlideFrame } from "./SlideFrame";
@@ -42,8 +45,15 @@ export interface SlideViewProps {
   joinUrl?: string;
   /** Show quiz correct answers (editor only, never the projector before the quiz ends). */
   showCorrect?: boolean;
+  /** Quiz timer state (projector / presenter). While it is not "ended", a quiz slide shows the question and the countdown. */
+  quiz?: QuizClock | null;
   className?: string;
   label?: string;
+}
+
+export interface QuizClock {
+  status: "not_started" | "running" | "ended";
+  endsAt: string | null;
 }
 
 export function youtubeId(url: string): string | null {
@@ -61,20 +71,25 @@ export function SlideView({
   joinCode = "123 456",
   joinUrl = "pulse.mccia.org.in/join",
   showCorrect,
+  quiz,
   className,
   label,
 }: SlideViewProps) {
   const hasImage = !!slide.image_url && slide.type !== "image";
   const layout = hasImage ? slide.layout : "default";
-  const live = !!results && !CONTENT_ONLY.has(slide.type);
+  // a quiz question shows the question and the countdown until the timer ends; results (with the right answer) come after
+  const quizOpen =
+    (slide.type === "quiz_select" || slide.type === "quiz_type_answer") && !!quiz && quiz.status !== "ended";
+  const live = !!results && !CONTENT_ONLY.has(slide.type) && !quizOpen;
   const body = live ? (
-    <LiveBody slide={slide} results={results} hidden={!!resultsHidden} />
+    <LiveBody slide={slide} results={results} hidden={!!resultsHidden} quiz={quiz} />
   ) : (
     <Body
       slide={slide}
       joinCode={joinCode}
       joinUrl={joinUrl}
       showCorrect={showCorrect}
+      quiz={quiz}
       onImage={layout === "image_background"}
     />
   );
@@ -119,13 +134,23 @@ const CONTENT_ONLY = new Set<SlideType>([
   "join_instructions",
 ]);
 
-function LiveBody({ slide, results, hidden }: { slide: ViewSlide; results: SlideResults; hidden: boolean }) {
+function LiveBody({
+  slide,
+  results,
+  hidden,
+  quiz,
+}: {
+  slide: ViewSlide;
+  results: SlideResults;
+  hidden: boolean;
+  quiz?: QuizClock | null;
+}) {
   const isQuiz = slide.type === "quiz_select" || slide.type === "quiz_type_answer";
   return (
     <>
       <div className="flex items-start justify-between gap-[2cqw]">
         <Title>{slide.title || (slide.type === "leaderboard" ? "Leaderboard" : "")}</Title>
-        {isQuiz && slide.time_limit_sec && <Timer seconds={slide.time_limit_sec} />}
+        {isQuiz && slide.time_limit_sec && <Timer seconds={slide.time_limit_sec} quiz={quiz} />}
       </div>
       {slide.description && slide.type !== "leaderboard" && <Desc>{slide.description}</Desc>}
       {hidden && slide.type !== "leaderboard" ? (
@@ -172,12 +197,14 @@ function Body({
   joinCode,
   joinUrl,
   showCorrect,
+  quiz,
   onImage,
 }: {
   slide: ViewSlide;
   joinCode: string;
   joinUrl: string;
   showCorrect?: boolean;
+  quiz?: QuizClock | null;
   onImage: boolean;
 }) {
   const opts = slide.options;
@@ -412,7 +439,7 @@ function Body({
         <>
           <div className="flex items-start justify-between gap-[2cqw]">
             <Title>{slide.title}</Title>
-            <Timer seconds={slide.time_limit_sec ?? 20} />
+            <Timer seconds={slide.time_limit_sec ?? 20} quiz={quiz} />
           </div>
           <div className={cn("mt-auto grid gap-[1.2cqw]", opts.length > 4 ? "grid-cols-3" : "grid-cols-2")}>
             {opts.map((o, i) => {
@@ -443,7 +470,7 @@ function Body({
         <>
           <div className="flex items-start justify-between gap-[2cqw]">
             <Title>{slide.title}</Title>
-            <Timer seconds={slide.time_limit_sec ?? 30} />
+            <Timer seconds={slide.time_limit_sec ?? 30} quiz={quiz} />
           </div>
           <div className="mt-auto rounded-[1cqw] bg-(--slide-surface) p-[2.5cqw] text-center text-[2.4cqw]">
             Type your answer on your phone
@@ -594,10 +621,22 @@ function Body({
   }
 }
 
-function Timer({ seconds }: { seconds: number }) {
+/** Round countdown. In the editor it shows the time limit; on the projector it counts down on the server clock. */
+function Timer({ seconds, quiz }: { seconds: number; quiz?: QuizClock | null }) {
+  const left = useCountdown(quiz?.status === "running" ? quiz.endsAt : null);
+  const shown = !quiz || quiz.status === "not_started" ? seconds : quiz.status === "ended" ? 0 : Math.ceil(left);
+  const urgent = quiz?.status === "running" && left <= 5;
   return (
-    <span className="grid size-[7cqw] shrink-0 place-items-center rounded-full border-[0.5cqw] border-(--slide-accent) font-heading text-[2.6cqw] font-bold tabular-nums">
-      {seconds}
+    <span
+      role={quiz ? "timer" : undefined}
+      aria-label={quiz ? `${shown} seconds left` : undefined}
+      className={cn(
+        "grid size-[7cqw] shrink-0 place-items-center rounded-full border-[0.5cqw] font-heading text-[2.6cqw] font-bold tabular-nums transition-colors",
+        urgent ? "border-danger-600 text-danger-600" : "border-(--slide-accent)",
+        quiz?.status === "ended" && "opacity-50",
+      )}
+    >
+      {shown}
     </span>
   );
 }

@@ -9,12 +9,13 @@ import { useAuth } from "@/lib/auth/AuthProvider";
 import { cn } from "@/lib/cn";
 
 /** Nav items. `phase` marks screens that are built in a later phase (shown disabled until then). */
-const NAV: { href: string; label: string; phase?: number }[] = [
+const NAV: { href: string; label: string; phase?: number; only?: "super_admin" }[] = [
   { href: "/admin", label: "Dashboard" },
   { href: "/admin/programs", label: "Programs" },
   { href: "/admin/companies", label: "Companies" },
   { href: "/admin/trainers", label: "Trainers" },
   { href: "/admin/templates", label: "Templates" },
+  { href: "/admin/team", label: "Team", only: "super_admin" },
 ];
 
 const ROLE_LABEL = { super_admin: "Super admin", admin: "Admin", presenter: "Presenter" } as const;
@@ -39,13 +40,13 @@ export function AdminShell({ children }: { children: ReactNode }) {
     <div className="flex min-h-screen">
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2 print:hidden"
       >
         Skip to content
       </a>
-      <aside className="hidden w-60 shrink-0 flex-col bg-navy-900 px-4 py-5 text-white md:flex">
+      <aside className="hidden w-64 shrink-0 flex-col bg-navy-900 px-4 py-5 text-white md:flex print:hidden">
         <Link href="/admin" className="px-2">
-          <Logo tone="light" />
+          <Logo tone="light" stacked />
         </Link>
         <Suspense fallback={null}>
           <Nav />
@@ -63,7 +64,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between border-b border-ink-200 bg-white px-4 py-3 md:hidden">
+        <header className="flex items-center justify-between border-b border-ink-200 bg-white px-4 py-3 md:hidden print:hidden">
           <Logo />
           <button type="button" onClick={() => void logout()} className="text-sm text-ink-600">
             Sign out
@@ -80,9 +81,10 @@ export function AdminShell({ children }: { children: ReactNode }) {
 
 function Nav() {
   const pathname = usePathname();
+  const { can } = useAuth();
   return (
     <nav aria-label="Admin" className="mt-8 space-y-1">
-      {NAV.map((item) => {
+      {NAV.filter((item) => !item.only || can(item.only)).map((item) => {
         const active = item.href === "/admin" ? pathname === "/admin" : pathname.startsWith(item.href);
         if (item.phase)
           return (

@@ -1,12 +1,15 @@
 import { z } from "zod";
 import { endpoints, type EndpointDef, type EndpointId } from "@/lib/contract/endpoints";
 import { isMockEnabled } from "@/lib/env";
+import { isProduction } from "./mode";
 import { adminHandlers, type Handler } from "./handlers/admin";
 import { participantHandlers } from "./handlers/participant";
 import { walkinHandlers } from "./handlers/walkins";
-import { deckHandlers, MEDIA_DIR } from "./handlers/decks";
+import { deckHandlers, mediaDir } from "./handlers/decks";
 import { teamHandlers } from "./handlers/team";
 import { liveHandlers } from "./handlers/live";
+import { eventFeedbackHandlers } from "./handlers/eventFeedback";
+import { reportHandlers } from "./handlers/reports";
 import fs from "node:fs";
 import path from "node:path";
 import { devHandlers } from "./handlers/dev";
@@ -18,6 +21,7 @@ import {
   publicBaseUrl,
   resolveAdmin,
   resolveParticipant,
+  resolveTrainerView,
   type Ctx,
 } from "./http";
 import { db, persist } from "./store";
@@ -29,6 +33,8 @@ const handlers: Partial<Record<EndpointId, Handler>> = {
   ...deckHandlers,
   ...teamHandlers,
   ...liveHandlers,
+  ...reportHandlers,
+  ...eventFeedbackHandlers,
 };
 
 interface Compiled {
@@ -51,22 +57,38 @@ function zodFields(err: z.ZodError) {
   return err.issues.map((i) => ({ path: i.path.join("."), message: i.message }));
 }
 
-export async function handleMock(req: Request, path: string): Promise<Response> {
-  if (!isMockEnabled())
+/** The local testing API (/api/mock): demo data and the developer endpoints. Off in production. */
+export const handleMock = (req: Request, path: string) => handleApi(req, path, "mock");
+
+/** The real API of a production installation (/api/v1). Only exists when MCCIA_MODE=production. */
+export const handleV1 = (req: Request, path: string) => handleApi(req, path, "v1");
+
+async function handleApi(req: Request, path: string, surface: "mock" | "v1"): Promise<Response> {
+  if (surface === "mock" && (!isMockEnabled() || isProduction()))
     return errorResponse("NOT_FOUND", "Mock API is off. Set NEXT_PUBLIC_USE_MOCK=true for local testing.");
+  if (surface === "v1" && !isProduction())
+    return errorResponse("NOT_FOUND", "The built-in API is only on in production mode (MCCIA_MODE=production).");
 
   const latency = Number(process.env.MOCK_LATENCY_MS ?? 0);
   if (latency > 0) await new Promise((r) => setTimeout(r, latency));
 
-  const d = db();
+  let d: ReturnType<typeof db>;
+  try {
+    d = db();
+  } catch (err) {
+    // e.g. a new production database with no first admin set yet: say so in the log, not to the visitor
+    console.error("[mccia] the database could not be opened:", err instanceof Error ? err.message : err);
+    return errorResponse("INTERNAL_ERROR", "The server could not open its database. See the server log.");
+  }
   const url = new URL(req.url);
   const method = req.method.toUpperCase();
 
-  // mock-only: uploaded images (a real backend serves these from object storage / CDN)
+  // uploaded images (a bigger installation would serve these from object storage / a CDN)
   if (method === "GET" && path.startsWith("/_media/")) return serveMedia(path.slice("/_media/".length));
 
-  // mock-only developer endpoints (not part of the contract)
+  // developer endpoints (not part of the contract): local testing only
   if (path.startsWith("/_dev/")) {
+    if (surface !== "mock") return errorResponse("NOT_FOUND");
     const h = devHandlers[`${method} ${path}`];
     if (!h) return errorResponse("NOT_FOUND");
     return Response.json(await h(req));
@@ -100,6 +122,8 @@ export async function handleMock(req: Request, path: string): Promise<Response> 
       if (def.roles && !def.roles.includes(ctx.admin.role)) throw new MockError("FORBIDDEN");
     } else if (def.auth === "participant") {
       ctx.participant = resolveParticipant(d, req);
+    } else if (def.auth === "trainer") {
+      ctx.trainer = resolveTrainerView(d, req);
     } else if (def.auth === "portal") {
       if (!portalKeyValid(req)) {
         if (!req.headers.get("authorization")) throw new MockError("PORTAL_KEY_INVALID");
@@ -161,7 +185,7 @@ const MEDIA_MIME: Record<string, string> = {
 
 function serveMedia(file: string): Response {
   if (!/^[0-9a-f-]{36}\.(jpg|png|webp|gif|svg)$/.test(file)) return errorResponse("NOT_FOUND");
-  const full = path.join(MEDIA_DIR, file);
+  const full = path.join(mediaDir(), file);
   if (!fs.existsSync(full)) return errorResponse("NOT_FOUND");
   const ext = path.extname(file);
   return new Response(fs.readFileSync(full), {

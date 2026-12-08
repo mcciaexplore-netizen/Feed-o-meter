@@ -14,5 +14,9 @@ export const qk = {
   deck: (id: string) => ["deck", id] as const,
   session: (id: string) => ["session", id] as const,
   team: ["team"] as const,
+  report: (kind: "session" | "program" | "trainer" | "company", id: string, extra?: string) =>
+    ["report", kind, id, extra ?? ""] as const,
+  trainerView: (token: string) => ["trainer-view", token] as const,
+  eventFeedback: (programId: string) => ["event-feedback", programId] as const,
   participantMe: (token: string) => ["participant", "me", token] as const,
 };

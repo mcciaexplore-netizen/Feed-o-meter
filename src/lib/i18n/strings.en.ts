@@ -3,8 +3,10 @@
  * with the same keys (TypeScript will flag any missing key).
  * Placeholders: {name}
  */
+import { APP_NAME } from "@/lib/brand";
+
 export const en = {
-  "app.name": "MCCIA Pulse",
+  "app.name": APP_NAME,
 
   // participant home
   "home.greeting": "Hi {name}",
@@ -59,6 +61,14 @@ export const en = {
   "nav.submitFeedback": "Submit feedback",
   "thanks.title": "Thank you for your feedback!",
   "thanks.body": "Your answers have been saved.",
+  "self.saving": "Saving…",
+  "self.problem": "Check this answer",
+  "self.pendingSend": "Not sent yet. We will keep trying until it goes through.",
+  "self.waitingConnection":
+    "Your answers are waiting to be sent. Stay on this page until you are back online, then tap Submit feedback again.",
+  "self.nothing": "There is nothing to answer in this session.",
+  "self.watchVideo": "Watch the video",
+  "self.lookAtScreenOnly": "This part is shown on the big screen.",
 
   // quiz
   "quiz.getReady": "Get ready",
@@ -69,6 +79,21 @@ export const en = {
   "quiz.points": "+{points} points",
   "quiz.rank": "You are #{rank} of {total}",
   "quiz.waitingForOthers": "Answer locked in. Waiting for the timer.",
+  "quiz.getReadyBody": "The question starts in a moment. Watch the screen.",
+  "quiz.chooseAll": "Choose all the correct answers",
+  "quiz.lockIn": "Lock in my answer",
+  "quiz.typeHint": "Type your answer",
+  "quiz.locked": "Answer locked in",
+  "quiz.noAnswer": "You did not answer this one",
+  "quiz.rightAnswer": "The right answer",
+  "quiz.rightAnswers": "The right answers",
+  "quiz.total": "{points} points so far",
+  "quiz.tooLate": "Too late: the time was up.",
+  "quiz.retrying": "No connection. Trying again…",
+  "quiz.leaderboard": "Leaderboard",
+  "quiz.yourPoints": "Your points",
+  "quiz.you": "you",
+  "quiz.noPointsYet": "No points yet",
 
   // live session (phone)
   "live.youreIn": "You're in, {name}!",
@@ -76,8 +101,6 @@ export const en = {
   "live.waitingNext": "Waiting for the next question…",
   "live.notFound": "We could not find this session.",
   "live.notInProgram": "This session is for a different program. Please use the link sent for it.",
-  "live.selfPacedSoon": "This feedback form opens on your phone in the next update of the app.",
-  "live.quizSoon": "Quiz questions are answered on the big screen for now.",
   "live.backHome": "See my sessions",
   "answer.locked": "Voting is closed for this question.",
   "answer.yours": "Your answer",
@@ -117,6 +140,35 @@ export const en = {
   "qna.pending": "Waiting for approval",
   "qna.mine": "Your question",
   "qna.answered": "Answered",
+
+  // emailed feedback link (Development Team integration)
+  "feedback.checking": "Checking your link…",
+  "feedback.completedTitle": "You have already submitted your feedback. Thank you for your response!",
+  "feedback.invalidTitle": "This link is not valid",
+  "feedback.invalidBody":
+    "It may be incorrect or no longer active. Please use the link from your email, or contact MCCIA.",
+  "feedback.expiredTitle": "This feedback link has expired",
+  "feedback.expiredBody": "Please contact MCCIA if you would still like to share your feedback.",
+  "feedback.incompleteTitle": "This link is incomplete",
+  "feedback.incompleteBody": "Please open the full link from your email. It ends with ?token=…",
+  "feedback.badRequestTitle": "We could not open this link",
+  "feedback.badRequestBody": "Please check that you copied the whole link from your email.",
+  "feedback.networkTitle": "No connection",
+  "feedback.networkBody": "Please check your internet and try again.",
+  "feedback.errorTitle": "Something went wrong",
+  "feedback.errorBody": "This is a problem on our side. Please try again in a moment.",
+  "feedback.noFormTitle": "The feedback form is not ready yet",
+  "feedback.noFormBody": "Please try again later, or contact MCCIA.",
+  "feedback.thanks": "Thank you! Your feedback has been submitted successfully.",
+  "feedback.thanksBody": "You can close this page now.",
+  "feedback.answerOne": "Please answer at least one question before you submit.",
+  "feedback.sending": "Sending your feedback…",
+  "feedback.notSent": "Not sent yet. Your answers are kept on this phone. Trying again…",
+  "feedback.stillNotSent": "Your feedback is still not sent. Check your internet, then press Submit feedback again.",
+  "feedback.submitFailed":
+    "We could not send your feedback. Your answers are kept: please press Submit feedback again.",
+  "feedback.badSubmit": "Some answers could not be accepted. Please check them and press Submit feedback again.",
+  "feedback.try": "Try again",
 
   // generic
   "error.generic": "Something went wrong. Please try again.",

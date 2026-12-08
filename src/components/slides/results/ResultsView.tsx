@@ -128,16 +128,34 @@ function Empty({ text = "Waiting for answers…" }: { text?: string }) {
 type Row = { id: string; label: string; value: number; display: string; max: number; highlight?: boolean };
 function Bars({ rows, sortDesc }: { rows: Row[]; sortDesc?: boolean }) {
   const shown = sortDesc ? [...rows].sort((a, b) => b.value - a.value) : rows;
+  // Many options must still fit inside the 16:9 slide, so the rows get tighter as the list grows.
+  const dense = shown.length > 5;
+  const veryDense = shown.length > 8;
   return (
     <LayoutGroup>
-      <ul className="mt-[2cqw] flex min-h-0 flex-1 flex-col justify-end gap-[1.1cqw]">
+      <ul
+        className={cn(
+          "mt-[2cqw] flex min-h-0 flex-1 flex-col justify-end",
+          veryDense ? "gap-[0.4cqw]" : dense ? "gap-[0.6cqw]" : "gap-[1.1cqw]",
+        )}
+      >
         {shown.map((r) => (
           <motion.li layout transition={spring} key={r.id}>
-            <div className="flex items-baseline justify-between gap-[2cqw] text-[2cqw]">
+            <div
+              className={cn(
+                "flex items-baseline justify-between gap-[2cqw]",
+                veryDense ? "text-[1.35cqw]" : dense ? "text-[1.6cqw]" : "text-[2cqw]",
+              )}
+            >
               <span className="truncate">{r.label}</span>
               <span className="shrink-0 font-heading font-bold tabular-nums">{r.display}</span>
             </div>
-            <div className="mt-[0.4cqw] h-[1.8cqw] overflow-hidden rounded-full bg-(--slide-track)">
+            <div
+              className={cn(
+                "overflow-hidden rounded-full bg-(--slide-track)",
+                veryDense ? "mt-[0.2cqw] h-[0.8cqw]" : dense ? "mt-[0.3cqw] h-[1.1cqw]" : "mt-[0.4cqw] h-[1.8cqw]",
+              )}
+            >
               <motion.div
                 className={cn("h-full rounded-full", r.highlight === false ? "bg-(--slide-muted)" : "bg-(--slide-bar)")}
                 initial={false}

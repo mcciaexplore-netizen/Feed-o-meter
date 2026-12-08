@@ -1,5 +1,5 @@
 -- =====================================================================================
--- MCCIA Pulse: MySQL 8 schema (MySQL 8.0.16+; tested on 8.4)
+-- MCCIA Feed-O-Meter: MySQL 8 schema (MySQL 8.0.16+; tested on 8.4)
 -- Explained table by table in docs/DATABASE-SCHEMA.md. The mock backend in src/mock uses the same
 -- table and column names (src/mock/db.ts).
 --
@@ -104,10 +104,11 @@ CREATE TABLE program_trainers (
   CONSTRAINT program_trainers_role_check CHECK (role IN ('lead', 'co_trainer'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
--- A person. Recognised across programs by the cleaned mobile number + name (see BACKEND-RULES.md).
+-- A person. Recognised across programs ONLY by external_participant_id (the portal's per-person id, to be confirmed).
+-- A mobile number is never used to say two records are the same person: offices share numbers (see BACKEND-RULES.md).
 CREATE TABLE participants (
   id                        CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
-  external_registration_id  VARCHAR(100) NULL,              -- person-level id from the portal, if it has one (OPEN QUESTION)
+  external_participant_id   VARCHAR(100) NULL,              -- the portal's id for this one person, if it has one (TO BE CONFIRMED with the portal team)
   full_name                 VARCHAR(160) NOT NULL,
   mobile                    CHAR(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,  -- cleaned: 10 digits, starts 6-9
   email                     VARCHAR(255) NULL,
@@ -119,7 +120,7 @@ CREATE TABLE participants (
   created_at                DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at                DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (id),
-  UNIQUE KEY participants_external_registration_id_key (external_registration_id),
+  UNIQUE KEY participants_external_participant_id_key (external_participant_id),   -- NULLs never clash
   KEY participants_mobile_idx (mobile),                     -- NOT unique: a number can be shared (office phone)
   KEY participants_company_id_idx (company_id),
   CONSTRAINT participants_company_id_fkey FOREIGN KEY (company_id) REFERENCES companies (id) ON DELETE SET NULL,
@@ -132,7 +133,7 @@ CREATE TABLE program_participants (
   id                        CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
   program_id                CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   participant_id            CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  external_registration_id  VARCHAR(100) NULL,              -- the portal's registration_id (one per person per program)
+  external_registration_id  VARCHAR(100) NULL,              -- the portal's registration_id: a GROUP label, one registration can include several people. NOT unique, never used to find a person
   enrolment_source          VARCHAR(16)  NOT NULL DEFAULT 'registration',
   access_token              VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,  -- exact match, case-sensitive
   token_expires_at          DATETIME(3)  NULL,              -- default: program end_date + 30 days
@@ -151,7 +152,7 @@ CREATE TABLE program_participants (
   PRIMARY KEY (id),
   UNIQUE KEY program_participants_program_participant_key (program_id, participant_id),
   UNIQUE KEY program_participants_access_token_key (access_token),
-  UNIQUE KEY program_participants_registration_key (program_id, external_registration_id),  -- NULLs never clash
+  KEY program_participants_registration_idx (program_id, external_registration_id),         -- a group label: not unique
   KEY program_participants_participant_id_idx (participant_id),
   KEY program_participants_needs_review_idx (program_id, needs_review),
   KEY program_participants_linked_into_id_idx (linked_into_id),
@@ -433,6 +434,44 @@ CREATE TABLE qna_upvotes (
   KEY qna_upvotes_participant_id_idx (participant_id),
   CONSTRAINT qna_upvotes_question_id_fkey FOREIGN KEY (question_id) REFERENCES qna_questions (id) ON DELETE CASCADE,
   CONSTRAINT qna_upvotes_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES participants (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- The trainer's read-only link: opens the trainer's own combined report (never participant names). It is not a login.
+-- One live token per trainer: making a new link sets revoked_at on the old one. Only the sha256 of the token is stored.
+CREATE TABLE trainer_view_tokens (
+  id                 CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
+  trainer_id         CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  access_token_hash  CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,   -- sha256 hex of the token; the link is shown once
+  expires_at         DATETIME(3)  NOT NULL,                                     -- 90 days after it was made
+  revoked_at         DATETIME(3)  NULL,
+  created_at         DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id),
+  UNIQUE KEY trainer_view_tokens_hash_key (access_token_hash),
+  KEY trainer_view_tokens_trainer_id_idx (trainer_id),
+  CONSTRAINT trainer_view_tokens_trainer_id_fkey FOREIGN KEY (trainer_id) REFERENCES trainers (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- The numbered feedback form published for one MCCIA event (the emailed links of the Development Team integration).
+-- The Development Team stores the answers with each question_id; this table says what each question_id means.
+-- `screens` is the EventFeedbackScreen list of API-CONTRACT.md (the slide as phones see it + its question_id(s)).
+CREATE TABLE event_feedback_forms (
+  id                   CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
+  event_id             BIGINT UNSIGNED NOT NULL,                  -- MCCIA event id = programs.external_program_id (digits only)
+  program_id           CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  title                VARCHAR(200) NOT NULL,
+  source_deck_id       CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,   -- the template it was made from
+  screens              JSON         NOT NULL,
+  question_count       INT          NOT NULL,
+  highest_question_id  INT          NOT NULL DEFAULT 0,           -- the highest number ever given: a removed question's number is never reused
+  published_at         DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at           DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id),
+  UNIQUE KEY event_feedback_forms_event_id_key (event_id),        -- the link carries only the event id: one form per event
+  UNIQUE KEY event_feedback_forms_program_id_key (program_id),
+  KEY event_feedback_forms_source_deck_id_idx (source_deck_id),
+  CONSTRAINT event_feedback_forms_program_id_fkey FOREIGN KEY (program_id) REFERENCES programs (id) ON DELETE CASCADE,
+  CONSTRAINT event_feedback_forms_source_deck_id_fkey FOREIGN KEY (source_deck_id) REFERENCES decks (id) ON DELETE SET NULL,
+  CONSTRAINT event_feedback_forms_screens_check CHECK (JSON_TYPE(screens) = 'ARRAY')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Who did what: resets, deletes, link regenerations, session open/close, join-code entries, wrong-link reports.

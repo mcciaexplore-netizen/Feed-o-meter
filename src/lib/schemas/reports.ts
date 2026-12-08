@@ -94,7 +94,7 @@ export const ProgramReport = named(
       statements: z
         .array(StatementSummary)
         .meta({ description: "Every scales statement across the program's feedback sessions, grouped by label" }),
-      overall_score: z.number().nullable().meta({ description: "Average of all 'Rate the session' 1 to 5 ratings" }),
+      overall_score: z.number().nullable().meta({ description: "Average of all session 1 to 5 ratings" }),
       nps: z
         .number()
         .nullable()
@@ -165,6 +165,17 @@ export const TrainerReport = named(
   "Combined scores only. Never contains participant names.",
 );
 export type TrainerReport = z.infer<typeof TrainerReport>;
+
+export const TrainerViewLink = named(
+  "TrainerViewLink",
+  z.object({
+    link_url: z
+      .string()
+      .meta({ description: "Read-only link to send to the trainer. Opens their own report, nothing else." }),
+    token_expires_at: DateTime,
+  }),
+  "Creating a new link revokes the previous one.",
+);
 
 export const CompanyReport = named(
   "CompanyReport",

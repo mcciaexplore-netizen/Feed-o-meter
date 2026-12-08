@@ -76,7 +76,7 @@ function Item({
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
         "flex min-h-14 items-center gap-2 rounded-xl bg-white px-2 ring-2 ring-ink-200",
-        isDragging && "z-10 shadow-lg ring-green-600",
+        isDragging && "z-10 shadow-lg ring-brand-500",
       )}
     >
       <button
@@ -96,7 +96,7 @@ function Item({
           <circle cx="13" cy="15" r="1.6" />
         </svg>
       </button>
-      <span className="w-6 font-heading text-lg font-bold text-green-700">{index + 1}</span>
+      <span className="w-6 font-heading text-lg font-bold text-brand-600">{index + 1}</span>
       <span className="flex-1 py-2 text-lg">{label}</span>
       <button
         type="button"

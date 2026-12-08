@@ -12,6 +12,7 @@ import { QUIZ_COLORS, QUIZ_SHAPES } from "@/lib/schemas/slides";
 import { cn } from "@/lib/cn";
 
 const SWATCHES = [
+  { name: "brand", stops: [50, 100, 200, 300, 400, 500, 600, 700, 800, 900] },
   { name: "navy", stops: [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950] },
   { name: "green", stops: [50, 100, 200, 300, 400, 500, 600, 700, 800, 900] },
   { name: "amber", stops: [50, 100, 200, 300, 400, 500, 600, 700, 800, 900] },
@@ -30,7 +31,10 @@ export function DesignSystem() {
       </div>
 
       <Card>
-        <CardHeader title="Colours" description="Brand: navy #0B1F3A, green #2E8B57, amber #E8A33D" />
+        <CardHeader
+          title="Colours"
+          description="MCCIA: blue #146CAA, deep blue #003961, green #18AB56 (amber only for warnings)"
+        />
         <div className="space-y-3 p-5">
           {SWATCHES.map((s) => (
             <div key={s.name} className="flex flex-wrap items-center gap-1">

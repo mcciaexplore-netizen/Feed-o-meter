@@ -3,7 +3,7 @@ import { firstName, nameMatch, normaliseText, pickByName } from "@/lib/rules/tex
 import type { EndpointId } from "@/lib/contract/endpoints";
 import { isQuizType } from "@/lib/schemas";
 import type { ParticipantRow, ProgramParticipantRow } from "../db";
-import { MockError, rateLimit } from "../http";
+import { MockError, rateLimit, rateLimitCheck, rateLimitFail } from "../http";
 import { audit, newAccessToken, nowIso, tokenExpiry, uuid } from "../util";
 import { isSessionOpen } from "../views";
 import type { Handler } from "./admin";
@@ -52,10 +52,7 @@ export const participantHandlers: Partial<Record<EndpointId, Handler>> = {
 
   join: ({ d, body, ip, req }) => {
     const { join_code, mobile: rawMobile, name } = body as { join_code: string; mobile: string; name: string };
-    const ipWait = rateLimit(`join:ip:${ip}`, 10, 60_000);
-    if (ipWait) throw new MockError("RATE_LIMITED", undefined, { retry_after_sec: ipWait });
-    const codeWait = rateLimit(`join:code:${join_code}:${rawMobile.replace(/\D/g, "")}`, 5, 15 * 60_000);
-    if (codeWait) throw new MockError("RATE_LIMITED", undefined, { retry_after_sec: codeWait });
+    // rate limits are applied by limitedJoin() below: only failed attempts count
 
     const session = d.sessions.find((s) => s.join_code === join_code && s.status !== "closed");
     if (!session) throw new MockError("JOIN_CODE_INVALID");
@@ -105,7 +102,7 @@ export const participantHandlers: Partial<Record<EndpointId, Handler>> = {
       if (!person) {
         person = {
           id: uuid(),
-          external_registration_id: null,
+          external_participant_id: null,
           full_name: typedName,
           mobile,
           email: null,
@@ -217,4 +214,33 @@ export const participantHandlers: Partial<Record<EndpointId, Handler>> = {
     });
     return { ok: true };
   },
+};
+
+/**
+ * Rate limits for POST /join. Only FAILED attempts count (unknown code, invalid number, number not registered): that is
+ * what someone guessing numbers produces. People joining successfully do not use up the allowance, because a training
+ * hall shares one Wi-Fi address and a company often shares one office number among many colleagues.
+ *   failed attempts:  5 per join code + mobile per 15 minutes, 30 per IP per 15 minutes
+ *   successful joins: 300 per IP per 10 minutes (only stops a flood)
+ */
+const FAILS = new Set(["JOIN_CODE_INVALID", "MOBILE_INVALID", "MOBILE_NOT_REGISTERED"]);
+const joinCore = participantHandlers.join!;
+participantHandlers.join = (c) => {
+  const { join_code, mobile } = c.body as { join_code: string; mobile: string };
+  const numberKey = `join:fail:${join_code}:${mobile.replace(/\D/g, "")}`;
+  const ipKey = `join:fail:ip:${c.ip}`;
+  const wait =
+    rateLimitCheck(numberKey, 5, 15 * 60_000) ??
+    rateLimitCheck(ipKey, 30, 15 * 60_000) ??
+    rateLimit(`join:ok:ip:${c.ip}`, 300, 10 * 60_000);
+  if (wait) throw new MockError("RATE_LIMITED", undefined, { retry_after_sec: wait });
+  try {
+    return joinCore(c);
+  } catch (e) {
+    if (e instanceof MockError && FAILS.has(e.code)) {
+      rateLimitFail(numberKey, 15 * 60_000);
+      rateLimitFail(ipKey, 15 * 60_000);
+    }
+    throw e;
+  }
 };

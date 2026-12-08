@@ -184,13 +184,13 @@ describe("answering on a presenter-paced slide", () => {
   });
 
   it("responders list names who answered and who has not (presenter laptop only)", () => {
-    const wc = slideOf("word_cloud");
-    goto(wc.id);
+    const oe = slideOf("open_ended");
+    goto(oe.id);
     state(tokens[0]!);
     state(tokens[1]!);
-    submit(tokens[0]!, wc.id, { words: ["Useful"] });
+    submit(tokens[0]!, oe.id, { text: "Useful" });
     const r = call<{ responded: unknown[]; not_responded: { joined: boolean }[] }>("slideResponders", {
-      params: { id: session.id, slideId: wc.id },
+      params: { id: session.id, slideId: oe.id },
     });
     expect(r.responded).toHaveLength(1);
     expect(r.not_responded).toHaveLength(29);
@@ -198,11 +198,11 @@ describe("answering on a presenter-paced slide", () => {
   });
 
   it("reset clears a slide's answers", () => {
-    const wc = slideOf("word_cloud");
-    goto(wc.id);
-    submit(tokens[0]!, wc.id, { words: ["Useful"] });
+    const oe = slideOf("open_ended");
+    goto(oe.id);
+    submit(tokens[0]!, oe.id, { text: "Useful" });
     call("controlSession", { params: { id: session.id }, body: { action: "reset_slide" } });
-    expect(d.responses.filter((r) => r.slide_id === wc.id)).toHaveLength(0);
+    expect(d.responses.filter((r) => r.slide_id === oe.id)).toHaveLength(0);
     expect(d.audit_log.some((a) => a.action === "slide.reset")).toBe(true);
   });
 

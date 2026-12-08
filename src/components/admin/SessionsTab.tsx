@@ -137,10 +137,18 @@ export function SessionsTab({ program }: { program: Program }) {
                   <Button size="sm" variant="ghost" onClick={() => void copyLinks(s)}>
                     Copy links
                   </Button>
+                  {canManage && (
+                    <Link
+                      href={`/admin/sessions/${s.id}/report`}
+                      className="inline-flex h-8 items-center rounded-md px-3 text-sm font-medium text-navy-800 hover:bg-navy-50"
+                    >
+                      Report
+                    </Link>
+                  )}
                   {s.pace_mode === "presenter" ? (
                     <Link
                       href={`/present/${s.id}/presenter`}
-                      className="inline-flex h-8 items-center rounded-md bg-green-700 px-3 text-sm font-medium text-white hover:bg-green-800"
+                      className="inline-flex h-8 items-center rounded-md bg-brand-500 px-3 text-sm font-medium text-white hover:bg-brand-600"
                     >
                       Present
                     </Link>
@@ -292,12 +300,12 @@ function SessionDialog({ program, session, onClose }: { program: Program; sessio
           {(["audience", "presenter"] as const).map((p) => (
             <label
               key={p}
-              className="flex cursor-pointer items-start gap-3 rounded-lg p-3 ring-1 ring-ink-200 has-checked:bg-green-50 has-checked:ring-green-600"
+              className="flex cursor-pointer items-start gap-3 rounded-lg p-3 ring-1 ring-ink-200 has-checked:bg-brand-50 has-checked:ring-brand-500"
             >
               <input
                 type="radio"
                 name="pace"
-                className="mt-1 accent-green-700"
+                className="mt-1 accent-brand-500"
                 checked={form.pace_mode === p}
                 onChange={() => setForm((f) => ({ ...f, pace_mode: p }))}
               />

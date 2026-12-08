@@ -1,13 +1,21 @@
 import type { Metadata, Viewport } from "next";
-import { Bricolage_Grotesque, Outfit } from "next/font/google";
+import { Nunito_Sans, Poppins } from "next/font/google";
+import { APP_NAME } from "@/lib/brand";
 import { QueryProvider } from "./providers";
 import "./globals.css";
 
-const bricolage = Bricolage_Grotesque({ variable: "--font-bricolage", subsets: ["latin"], display: "swap" });
-const outfit = Outfit({ variable: "--font-outfit", subsets: ["latin"], display: "swap" });
+// Headings use Poppins, one of the fonts mcciapune.com loads (it also covers Devanagari for the Hindi and Marathi texts to
+// come). Body text uses Nunito Sans: a narrower, friendly humanist face like the Candara on the MCCIA site.
+const poppins = Poppins({
+  variable: "--font-poppins",
+  subsets: ["latin", "devanagari"],
+  weight: ["500", "600", "700", "800"],
+  display: "swap",
+});
+const nunito = Nunito_Sans({ variable: "--font-nunito", subsets: ["latin"], display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "MCCIA Pulse", template: "%s · MCCIA Pulse" },
+  title: { default: APP_NAME, template: `%s · ${APP_NAME}` },
   description: "Live feedback, polls and quizzes for MCCIA Capacity Building Programs.",
   robots: { index: false, follow: false },
 };
@@ -15,12 +23,12 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#0B1F3A",
+  themeColor: "#146CAA",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${bricolage.variable} ${outfit.variable} h-full`}>
+    <html lang="en" className={`${poppins.variable} ${nunito.variable} h-full`}>
       <body className="min-h-full">
         <QueryProvider>{children}</QueryProvider>
       </body>

@@ -93,7 +93,7 @@ export function ImageField({
             placeholder="https://…"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
-            className="h-9 flex-1 rounded-lg px-3 text-sm ring-1 ring-ink-300 ring-inset focus:ring-2 focus:ring-green-600 focus:outline-none"
+            className="h-9 flex-1 rounded-lg px-3 text-sm ring-1 ring-ink-300 ring-inset focus:ring-2 focus:ring-brand-500 focus:outline-none"
           />
           <Button
             size="sm"

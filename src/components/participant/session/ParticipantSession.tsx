@@ -8,6 +8,7 @@ import { participantApi } from "@/lib/api";
 import { isApiError } from "@/lib/api/errors";
 import { qk } from "@/lib/api/keys";
 import { t } from "@/lib/i18n";
+import { newSubmissionId } from "@/lib/participant/submission";
 import { setParticipantToken } from "@/lib/participant/token";
 import { useRealtime } from "@/lib/realtime/useRealtime";
 import type { ParticipantSlide, ParticipantState } from "@/lib/schemas";
@@ -16,25 +17,13 @@ import { formatTime } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { LinkProblem } from "../LinkProblem";
 import { PhoneMessage, PhoneShell } from "../PhoneShell";
-import { AnswerInput, finishAnswer, initialAnswer, type AnswerValue } from "./answers";
+import { AnswerInput, RESPONSE_TYPES, finishAnswer, initialAnswer, type AnswerValue } from "./answers";
+import { LeaderboardPhone } from "./LeaderboardPhone";
 import { PhoneResults } from "./PhoneResults";
 import { QnaBoard } from "./QnaBoard";
-
-const RESPONSE_TYPES = new Set([
-  "multiple_choice",
-  "word_cloud",
-  "open_ended",
-  "scales",
-  "ranking",
-  "hundred_points",
-  "grid_2x2",
-  "guess_number",
-  "quick_form",
-]);
-const newSubmissionId = () =>
-  typeof crypto !== "undefined" && "randomUUID" in crypto
-    ? crypto.randomUUID()
-    : `s${Date.now()}${Math.random().toString(36).slice(2)}`;
+import { Question } from "./Question";
+import { QuizScreen } from "./QuizScreen";
+import { SelfPaced } from "./SelfPaced";
 
 export function ParticipantSession() {
   const { token, sessionId } = useParams<{ token: string; sessionId: string }>();
@@ -98,7 +87,7 @@ export function ParticipantSession() {
 
 function HomeLink({ href }: { href: string }) {
   return (
-    <Link href={href} className="inline-flex h-12 items-center rounded-xl bg-green-700 px-5 font-semibold text-white">
+    <Link href={href} className="inline-flex h-12 items-center rounded-xl bg-brand-500 px-5 font-semibold text-white">
       {t("live.backHome")}
     </Link>
   );
@@ -137,7 +126,7 @@ function Screen({
   if (!s.is_open && s.closes_at && Date.parse(s.closes_at) <= now)
     return <PhoneMessage title={t("session.endedTitle")} action={<HomeLink href={home} />} />;
   if (s.pace_mode === "audience")
-    return <PhoneMessage title={s.title} body={t("live.selfPacedSoon")} action={<HomeLink href={home} />} />;
+    return <SelfPaced state={state} sessionId={sessionId} onChanged={onChanged} home={home} />;
 
   const slide = state.current_slide;
   if (!slide || slide.type === "join_instructions")
@@ -157,26 +146,11 @@ function Screen({
       </Question>
     );
   if (slide.type === "quiz_select" || slide.type === "quiz_type_answer")
-    return <PhoneMessage title={t("session.lookAtScreen")} body={t("live.quizSoon")} />;
+    return <QuizScreen state={state} slide={slide} sessionId={sessionId} onChanged={onChanged} />;
+  if (slide.type === "leaderboard") return <LeaderboardPhone state={state} slide={slide} />;
   if (!RESPONSE_TYPES.has(slide.type))
     return <PhoneMessage title={t("session.lookAtScreen")} body={slide.title || undefined} />;
   return <AnswerCard key={slide.id} state={state} slide={slide} sessionId={sessionId} onChanged={onChanged} />;
-}
-
-function Question({ slide, children }: { slide: ParticipantSlide; children: React.ReactNode }) {
-  return (
-    <article className="space-y-5">
-      <header>
-        <h1 className="font-heading text-2xl leading-snug font-bold text-navy-900">{slide.title}</h1>
-        {slide.description && <p className="mt-1 whitespace-pre-line text-ink-600">{slide.description}</p>}
-        {slide.image_url && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={slide.image_url} alt="" loading="lazy" className="mt-3 max-h-48 w-full rounded-xl object-cover" />
-        )}
-      </header>
-      {children}
-    </article>
-  );
 }
 
 type Send =

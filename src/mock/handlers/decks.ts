@@ -6,11 +6,12 @@ import { FormFieldMeta, SETTINGS_SCHEMAS, isQuizType, type SlideType, type Slide
 import { OPTION_RULES, quizOptionMeta, slideDefaults } from "@/lib/slides/defaults";
 import type { DeckRow, MockDb, SlideOptionRow, SlideRow } from "../db";
 import { MockError } from "../http";
+import { dataPath } from "../mode";
 import { addSlide, audit, copyDeck, deckSlides, newJoinCode, nowIso, slideOptions, uuid } from "../util";
 import { toDeck, toDeckWithSlides, toSession, toSlide } from "../views";
 import type { Handler } from "./admin";
 
-export const MEDIA_DIR = path.join(process.cwd(), ".mock-data", "media");
+export const mediaDir = () => dataPath("media");
 const MEDIA_TYPES: Record<string, string> = {
   "image/jpeg": ".jpg",
   "image/png": ".png",
@@ -307,11 +308,11 @@ export const deckHandlers: Partial<Record<EndpointId, Handler>> = {
     if (file.size > MAX_UPLOAD) throw new MockError("UPLOAD_TOO_LARGE");
     if (file.size === 0) throw fieldError("file", "The file is empty.");
     const id = uuid();
-    fs.mkdirSync(MEDIA_DIR, { recursive: true });
-    fs.writeFileSync(path.join(MEDIA_DIR, `${id}${ext}`), Buffer.from(await file.arrayBuffer()));
+    fs.mkdirSync(mediaDir(), { recursive: true });
+    fs.writeFileSync(path.join(mediaDir(), `${id}${ext}`), Buffer.from(await file.arrayBuffer()));
     const row = {
       id,
-      url: `/api/mock/_media/${id}${ext}`,
+      url: `${new URL(req.url).pathname.startsWith("/api/v1/") ? "/api/v1" : "/api/mock"}/_media/${id}${ext}`,
       file_name: file.name || `image${ext}`,
       mime_type: file.type,
       size_bytes: file.size,

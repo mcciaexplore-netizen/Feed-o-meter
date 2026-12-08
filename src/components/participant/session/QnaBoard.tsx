@@ -72,7 +72,7 @@ export function QnaBoard({
             value={text}
             placeholder={t("qna.placeholder")}
             onChange={(e) => setText(e.target.value)}
-            className="w-full rounded-xl bg-white p-3 text-lg ring-2 ring-ink-200 focus:ring-green-600 focus:outline-none"
+            className="w-full rounded-xl bg-white p-3 text-lg ring-2 ring-ink-200 focus:ring-brand-500 focus:outline-none"
           />
           <Button type="submit" size="lg" block loading={busy} disabled={!text.trim()}>
             {t("qna.send")}
@@ -103,7 +103,7 @@ export function QnaBoard({
                 aria-label={`${q.upvoted_by_me ? t("qna.upvoted") : t("qna.upvote")}: ${q.text}`}
                 className={cn(
                   "flex min-h-12 w-12 shrink-0 flex-col items-center justify-center rounded-lg text-sm font-bold ring-1",
-                  q.upvoted_by_me ? "bg-green-700 text-white ring-green-700" : "bg-ink-50 text-navy-900 ring-ink-200",
+                  q.upvoted_by_me ? "bg-brand-500 text-white ring-brand-500" : "bg-ink-50 text-navy-900 ring-ink-200",
                 )}
               >
                 ▲<span className="tabular-nums">{q.upvote_count}</span>

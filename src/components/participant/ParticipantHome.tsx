@@ -93,10 +93,10 @@ export function ParticipantHome() {
               <li key={s.id}>
                 <Link
                   href={`/p/${token}/s/${s.id}`}
-                  className="flex min-h-16 items-center justify-between rounded-2xl bg-white px-5 py-4 shadow-(--shadow-card) ring-2 ring-green-600"
+                  className="flex min-h-16 items-center justify-between rounded-2xl bg-white px-5 py-4 shadow-(--shadow-card) ring-2 ring-brand-500"
                 >
                   <span className="text-lg font-semibold text-navy-900">{s.title}</span>
-                  <span className="font-semibold text-green-700">
+                  <span className="font-semibold text-brand-600">
                     {s.completed ? t("home.completed") : t("home.open")} →
                   </span>
                 </Link>

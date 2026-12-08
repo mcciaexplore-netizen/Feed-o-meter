@@ -18,7 +18,7 @@ import type {
   SlideType,
   TrainerRole,
 } from "@/lib/schemas";
-import type { DeckTheme } from "@/lib/schemas";
+import type { DeckTheme, EventFeedbackForm } from "@/lib/schemas";
 
 type ISO = string;
 
@@ -78,7 +78,7 @@ export interface ProgramTrainerRow {
 }
 export interface ParticipantRow {
   id: string;
-  external_registration_id: string | null;
+  external_participant_id: string | null;
   full_name: string;
   mobile: string;
   email: string | null;
@@ -252,6 +252,39 @@ export interface QnaUpvoteRow {
   participant_id: string;
   created_at: ISO;
 }
+/** The trainer's read-only link: one live token per trainer (a new one revokes the old). */
+export interface TrainerViewTokenRow {
+  id: string;
+  trainer_id: string;
+  token: string;
+  expires_at: ISO;
+  revoked_at: ISO | null;
+  created_at: ISO;
+}
+/** The numbered feedback form published for one MCCIA event (docs/DATABASE-SCHEMA.md: event_feedback_forms). */
+export interface EventFeedbackFormRow extends EventFeedbackForm {
+  program_id: string;
+  /** The highest question number ever given for this event. A removed question's number is never reused. */
+  highest_question_id: number;
+}
+/**
+ * MOCK OF THE DEVELOPMENT TEAM'S TABLE `events_event_feedback_participants`. It is their data, not ours:
+ * the real one is behind their two APIs and this app never reads it. Only the mock uses this.
+ */
+export interface DevTeamFeedbackParticipantRow {
+  id: number;
+  event_id: number;
+  participant_id: number;
+  access_token_hash: string; // sha256 hex of the emailed token
+  token_expiry: ISO;
+  link_sent_at: ISO | null;
+  first_opened_at: ISO | null;
+  completed_at: ISO | null;
+  status: "Pending" | "Opened" | "In Progress" | "Completed" | "Revoked";
+  responses: { question_id: number; answer: string }[] | null;
+  created_at: ISO;
+  updated_at: ISO;
+}
 export interface AuditLogRow {
   id: string;
   actor_type: ActorType;
@@ -287,8 +320,11 @@ export interface MockDb {
   response_items: ResponseItemRow[];
   qna_questions: QnaQuestionRow[];
   qna_upvotes: QnaUpvoteRow[];
+  trainer_view_tokens: TrainerViewTokenRow[];
+  event_feedback_forms: EventFeedbackFormRow[];
+  devteam_feedback_participants: DevTeamFeedbackParticipantRow[];
   audit_log: AuditLogRow[];
 }
 
 /** Bump when MockDb changes shape; an older store.json is then replaced with fresh seed data. */
-export const MOCK_SCHEMA_VERSION = 3;
+export const MOCK_SCHEMA_VERSION = 5;

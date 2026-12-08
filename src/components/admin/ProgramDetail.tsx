@@ -10,7 +10,9 @@ import type { Program } from "@/lib/schemas";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { formatDate, formatDateRange } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
-import { Badge, Card, CardHeader, EmptyState, ErrorNotice, Skeleton } from "@/components/ui/Card";
+import { Badge, Card, CardHeader, ErrorNotice, Skeleton } from "@/components/ui/Card";
+import { ProgramReportView } from "@/components/reports/ProgramReportView";
+import { EventFeedbackCard } from "./EventFeedbackCard";
 import { Tabs } from "@/components/ui/Tabs";
 import { ProgramDialog } from "./ProgramDialog";
 import { ParticipantsTab } from "./ParticipantsTab";
@@ -37,7 +39,7 @@ export function ProgramDetail() {
   if (program.isError)
     return (
       <div className="space-y-4">
-        <Link href="/admin/programs" className="text-sm text-green-700 hover:underline">
+        <Link href="/admin/programs" className="text-sm text-brand-600 hover:underline">
           ← Programs
         </Link>
         <ErrorNotice
@@ -58,7 +60,7 @@ export function ProgramDetail() {
 
   return (
     <>
-      <Link href="/admin/programs" className="text-sm text-green-700 hover:underline">
+      <Link href="/admin/programs" className="text-sm text-brand-600 hover:underline">
         ← Programs
       </Link>
       <div className="mt-2 mb-6 flex flex-wrap items-start justify-between gap-4">
@@ -107,14 +109,7 @@ export function ProgramDetail() {
         )}
         {tab === "participants" && <ParticipantsTab program={p} />}
         {tab === "sessions" && <SessionsTab program={p} />}
-        {tab === "report" && (
-          <Card>
-            <EmptyState
-              title="Reports arrive in Phase 5"
-              body="The program report will show trainer feedback, quiz results across all quiz sessions, and open-ended answers."
-            />
-          </Card>
-        )}
+        {tab === "report" && <ProgramReportView programId={id} />}
       </Tabs>
       {editing && <ProgramDialog program={p} onClose={() => setEditing(false)} />}
     </>
@@ -146,7 +141,7 @@ function Overview({
               ? p.trainers.map((t) => `${t.name} (${t.role === "lead" ? "lead" : "co-trainer"})`).join(", ")
               : "–"}
           </DetailRow>
-          <DetailRow label="Portal program ID">{p.external_program_id ?? "–"}</DetailRow>
+          <DetailRow label="MCCIA event ID">{p.external_program_id ?? "–"}</DetailRow>
           <DetailRow label="Client logo">{p.show_client_logo ? "Shown next to the MCCIA logo" : "Not shown"}</DetailRow>
         </dl>
       </Card>
@@ -159,6 +154,7 @@ function Overview({
           <p className="text-sm text-ink-500">Sessions</p>
           <p className="font-heading text-3xl font-bold text-navy-900">{p.session_count}</p>
         </Card>
+        <EventFeedbackCard program={p} />
         {needsReview > 0 && (
           <div role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
             <p className="font-semibold">

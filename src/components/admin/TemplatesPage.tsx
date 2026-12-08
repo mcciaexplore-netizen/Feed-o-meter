@@ -104,7 +104,7 @@ export function TemplatesPage() {
                 <div className="mt-auto flex gap-1 pt-4">
                   <Link
                     href={`/admin/decks/${t.id}`}
-                    className="inline-flex h-8 items-center rounded-md bg-green-700 px-3 text-sm font-medium text-white hover:bg-green-800"
+                    className="inline-flex h-8 items-center rounded-md bg-brand-500 px-3 text-sm font-medium text-white hover:bg-brand-600"
                   >
                     Edit slides
                   </Link>

@@ -3,6 +3,7 @@ import type { EndpointId } from "@/lib/contract/endpoints";
 import type { AdminRole } from "@/lib/schemas";
 import type { AdminUserRow } from "../db";
 import { MockError } from "../http";
+import { hashPassword } from "../password";
 import { audit, nowIso, uuid } from "../util";
 import type { Handler } from "./admin";
 
@@ -24,7 +25,7 @@ export const teamHandlers: Partial<Record<EndpointId, Handler>> = {
       email: input.email,
       role: input.role,
       is_active: input.is_active,
-      password_hash: `plain:${input.password}`,
+      password_hash: hashPassword(input.password),
       created_at: nowIso(),
     };
     d.admin_users.push(row);
@@ -59,7 +60,7 @@ export const teamHandlers: Partial<Record<EndpointId, Handler>> = {
     if (input.email !== undefined) row.email = input.email;
     if (input.role !== undefined) row.role = input.role;
     if (input.is_active !== undefined) row.is_active = input.is_active;
-    if (input.password) row.password_hash = `plain:${input.password}`;
+    if (input.password) row.password_hash = hashPassword(input.password);
     if (input.is_active === false) d.admin_tokens = d.admin_tokens.filter((t) => t.admin_user_id !== row.id);
     audit(d, {
       actor_type: "admin",

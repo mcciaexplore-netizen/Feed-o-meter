@@ -1,4 +1,4 @@
-/** Live sessions (phase 3): lifecycle, presenter control, live state, phone state, answers, Q&A. */
+/** Live sessions (phases 3 and 4): lifecycle, presenter control, quiz timers and scoring, live state, phone state, answers, Q&A. */
 import type { EndpointId } from "@/lib/contract/endpoints";
 import {
   getSettings,
@@ -9,8 +9,10 @@ import {
   type LiveState,
   type ParticipantSlide,
   type ParticipantState,
+  type QuizOutcome,
 } from "@/lib/schemas";
-import { firstName, leaderboardName } from "@/lib/rules/text";
+import { isSelectCorrect, isWithinQuizTime, quizPoints } from "@/lib/rules/scoring";
+import { firstName, leaderboardName, matchesAcceptedAnswer } from "@/lib/rules/text";
 import { checkAnswer } from "../answers";
 import type { MockDb, ResponseRow, SessionRow, SlideRow } from "../db";
 import { MockError, type ParticipantAuth } from "../http";
@@ -26,6 +28,9 @@ function need<T>(x: T | undefined, code: "NOT_FOUND" | "SLIDE_NOT_FOUND" = "NOT_
   return x;
 }
 const bump = (s: SessionRow) => (s.version += 1);
+
+/** Time limit of a quiz question in seconds (the editor's defaults: 20 to pick, 30 to type). */
+export const quizLimitSec = (slide: SlideRow) => slide.time_limit_sec ?? (slide.type === "quiz_type_answer" ? 30 : 20);
 
 function activeEnrolments(d: MockDb, programId: string) {
   return d.program_participants.filter(
@@ -55,6 +60,9 @@ function slideStateView(d: MockDb, session: SessionRow, slide: SlideRow) {
 export function toParticipantSlide(d: MockDb, slide: SlideRow): ParticipantSlide {
   const settings = { ...slide.settings };
   delete settings.correct_value;
+  // Phone-safe hint: with more than one right answer the phone offers "choose all that apply". It never says which.
+  if (slide.type === "quiz_select")
+    settings.multiple_correct = slideOptions(d, slide.id).filter((o) => o.kind === "option" && o.is_correct).length > 1;
   return {
     id: slide.id,
     position: slide.position,
@@ -140,6 +148,29 @@ function touchParticipation(d: MockDb, session: SessionRow, auth: ParticipantAut
   return sp;
 }
 
+/** What a phone learns about a quiz question, only after the timer has ended. */
+function quizOutcomeOf(d: MockDb, session: SessionRow, slide: SlideRow, participantId: string): QuizOutcome {
+  const mine = d.responses.find(
+    (r) => r.session_id === session.id && r.slide_id === slide.id && r.participant_id === participantId,
+  );
+  const opts = slideOptions(d, slide.id);
+  const lb = computeLeaderboard(d, session, Number.MAX_SAFE_INTEGER, true);
+  const me = lb.entries.find((e) => e.participant_id === participantId);
+  return {
+    slide_id: slide.id,
+    answered: !!mine,
+    is_correct: !!mine?.is_correct,
+    points_awarded: mine?.points_awarded ?? 0,
+    correct_option_ids:
+      slide.type === "quiz_select" ? opts.filter((o) => o.kind === "option" && o.is_correct).map((o) => o.id) : [],
+    accepted_answers:
+      slide.type === "quiz_type_answer" ? opts.filter((o) => o.kind === "accepted_answer").map((o) => o.label) : [],
+    total_points: me?.points ?? 0,
+    rank: me?.rank ?? null,
+    total_players: lb.total_players,
+  };
+}
+
 export function participantStateOf(d: MockDb, session: SessionRow, auth: ParticipantAuth): ParticipantState {
   const pid = auth.pp.participant_id;
   const person = d.participants.find((p) => p.id === pid)!;
@@ -200,16 +231,24 @@ export function participantStateOf(d: MockDb, session: SessionRow, auth: Partici
       moderation_status: r.moderation_status,
     })),
     results,
-    quiz_outcome: null, // phase 4
+    quiz_outcome:
+      current && isQuizType(current.type) && quizEnded(slideState(d, session, current))
+        ? quizOutcomeOf(d, session, current, pid)
+        : null,
     my_score,
   };
 }
 
-function assertAnswerable(d: MockDb, session: SessionRow, slide: SlideRow) {
+/** The session accepts answers right now: live, and inside its open window. */
+function assertOpen(session: SessionRow) {
   if (session.status === "draft") throw new MockError("SESSION_NOT_LIVE");
   if (session.status === "closed") throw new MockError("SESSION_CLOSED");
   if (session.opens_at && Date.parse(session.opens_at) > Date.now()) throw new MockError("SESSION_NOT_OPEN_YET");
   if (session.closes_at && Date.parse(session.closes_at) < Date.now()) throw new MockError("SESSION_CLOSED");
+}
+
+function assertAnswerable(d: MockDb, session: SessionRow, slide: SlideRow) {
+  assertOpen(session);
   if (session.pace_mode === "presenter" && session.current_slide_id !== slide.id)
     throw new MockError("SLIDE_NOT_ACTIVE");
   if (slideState(d, session, slide).voting_locked) throw new MockError("VOTING_LOCKED");
@@ -331,9 +370,24 @@ export const liveHandlers: Partial<Record<EndpointId, Handler>> = {
         });
         break;
       }
-      case "start_quiz":
-      case "end_quiz":
-        throw new MockError("NOT_IMPLEMENTED", "Quiz timers arrive in phase 4.");
+      case "start_quiz": {
+        if (!isQuizType(slide.type)) throw new MockError("SLIDE_NOT_INTERACTIVE", "This slide is not a quiz question.");
+        const row = st();
+        // already running or finished: starting again only works after "Reset this question"
+        if (row.quiz_started_at) break;
+        const now = Date.now();
+        row.quiz_started_at = new Date(now).toISOString();
+        row.quiz_ends_at = new Date(now + quizLimitSec(slide) * 1000).toISOString();
+        break;
+      }
+      case "end_quiz": {
+        if (!isQuizType(slide.type)) throw new MockError("SLIDE_NOT_INTERACTIVE", "This slide is not a quiz question.");
+        const row = st();
+        if (!row.quiz_started_at) throw new MockError("QUIZ_NOT_STARTED");
+        // stop the timer now (the answers already in stay; the 1 second grace still applies to slow networks)
+        if (!quizEnded(row)) row.quiz_ends_at = new Date().toISOString();
+        break;
+      }
     }
     bump(s);
     return liveStateOf(d, s);
@@ -449,13 +503,43 @@ export const liveHandlers: Partial<Record<EndpointId, Handler>> = {
     if (existing && existing.client_submission_id === client_submission_id)
       return { response: myResponse(existing), accepted: true, replayed: true };
     if (!isResponseType(slide.type)) throw new MockError("SLIDE_NOT_INTERACTIVE");
-    if (isQuizType(slide.type)) throw new MockError("NOT_IMPLEMENTED", "Quiz answers arrive in phase 4.");
     assertAnswerable(d, session, slide);
+    // Quiz: the server clock decides. Never trust a time or a score from the phone.
+    const quizState = isQuizType(slide.type) ? slideState(d, session, slide) : null;
+    if (quizState) {
+      if (!quizState.quiz_started_at || !quizState.quiz_ends_at) throw new MockError("QUIZ_NOT_STARTED");
+      if (!isWithinQuizTime(Date.now(), Date.parse(quizState.quiz_ends_at))) throw new MockError("QUIZ_TIME_UP");
+    }
     if (existing && !(slide.settings as { allow_change_answer?: boolean }).allow_change_answer)
       throw new MockError("ANSWER_LOCKED");
     const check = checkAnswer(slide, slideOptions(d, slide.id), answer);
     if (!check.ok) throw new MockError("INVALID_ANSWER", check.message);
     const ts = nowIso();
+    let isCorrect: boolean | null = null;
+    let points: number | null = null;
+    let responseTimeMs: number | null = null;
+    if (quizState) {
+      const opts = slideOptions(d, slide.id);
+      isCorrect =
+        slide.type === "quiz_select"
+          ? isSelectCorrect(
+              check.answer.option_ids as string[],
+              opts.filter((o) => o.kind === "option" && o.is_correct).map((o) => o.id),
+            )
+          : matchesAcceptedAnswer(
+              String(check.answer.text ?? ""),
+              opts.filter((o) => o.kind === "accepted_answer").map((o) => o.label),
+            );
+      responseTimeMs = Math.max(0, Date.now() - Date.parse(quizState.quiz_started_at!));
+      const scoring = getSettings(slide.type === "quiz_select" ? "quiz_select" : "quiz_type_answer", slide.settings);
+      points = quizPoints({
+        isCorrect,
+        responseTimeMs,
+        timeLimitSec: quizLimitSec(slide),
+        pointsEnabled: scoring.points_enabled,
+        speedBonus: scoring.speed_bonus,
+      });
+    }
     const moderation =
       slide.type === "open_ended" && getSettings("open_ended", slide.settings).moderation ? "pending" : null;
     let row: ResponseRow;
@@ -473,9 +557,9 @@ export const liveHandlers: Partial<Record<EndpointId, Handler>> = {
         slide_id: slide.id,
         participant_id: pid,
         answer: check.answer,
-        is_correct: null,
-        points_awarded: null,
-        response_time_ms: null,
+        is_correct: isCorrect,
+        points_awarded: points,
+        response_time_ms: responseTimeMs,
         moderation_status: moderation,
         client_submission_id,
         submitted_at: ts,
@@ -546,5 +630,52 @@ export const liveHandlers: Partial<Record<EndpointId, Handler>> = {
     }
     bump(session);
     return { question_id: q.id, upvote_count: q.upvote_count, upvoted_by_me: i < 0 };
+  },
+
+  // ---------- participant: quiz score and self-paced flow (phase 4) ----------
+  myScore: ({ d, params, participant }) => {
+    const session = sessionFor(d, participant!, params.id!);
+    const pid = participant!.pp.participant_id;
+    const questionCount = deckSlides(d, session.deck_id).filter((s) => isQuizType(s.type)).length;
+    const lb = computeLeaderboard(d, session, Number.MAX_SAFE_INTEGER, true);
+    const me = lb.entries.find((e) => e.participant_id === pid);
+    return {
+      session_id: session.id,
+      points: me?.points ?? 0,
+      rank: me?.rank ?? null,
+      total_players: lb.total_players,
+      correct_count: me?.correct_count ?? 0,
+      question_count: questionCount,
+    };
+  },
+  saveProgress: ({ d, params, body, participant, req }) => {
+    const session = sessionFor(d, participant!, params.id!);
+    if (session.status === "closed") throw new MockError("SESSION_CLOSED");
+    const { last_slide_id } = body as { last_slide_id: string };
+    const slide = need(
+      deckSlides(d, session.deck_id).find((x) => x.id === last_slide_id),
+      "SLIDE_NOT_FOUND",
+    );
+    const sp = touchParticipation(d, session, participant!, req.headers.get("user-agent"));
+    sp.last_slide_id = slide.id;
+    return { ok: true };
+  },
+  completeSession: ({ d, params, participant, req }) => {
+    const auth = participant!;
+    const session = sessionFor(d, auth, params.id!);
+    assertOpen(session);
+    const pid = auth.pp.participant_id;
+    const answered = new Set(
+      d.responses.filter((r) => r.session_id === session.id && r.participant_id === pid).map((r) => r.slide_id),
+    );
+    const missing = deckSlides(d, session.deck_id).find(
+      (s) => isResponseType(s.type) && (s.settings as { required?: boolean }).required === true && !answered.has(s.id),
+    );
+    if (missing)
+      throw new MockError("INVALID_ANSWER", `Please answer "${missing.title || "this question"}" before you submit.`);
+    const sp = touchParticipation(d, session, auth, req.headers.get("user-agent"));
+    sp.completed_at ??= nowIso();
+    bump(session);
+    return { ok: true };
   },
 };

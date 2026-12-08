@@ -12,7 +12,7 @@ function Bar({ label, pct, right }: { label: string; pct: number; right: string 
       </div>
       <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-ink-100">
         <div
-          className="h-full rounded-full bg-green-600 transition-[width] duration-500"
+          className="h-full rounded-full bg-green-500 transition-[width] duration-500"
           style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
         />
       </div>
@@ -58,7 +58,7 @@ export function PhoneResults({ results }: { results: SlideResults }) {
         <ol className="space-y-1.5">
           {results.options.map((o, i) => (
             <li key={o.option_id} className="flex gap-2">
-              <span className="w-5 font-bold text-green-700">{i + 1}</span>
+              <span className="w-5 font-bold text-brand-600">{i + 1}</span>
               {o.label}
             </li>
           ))}

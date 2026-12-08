@@ -161,7 +161,7 @@ export function DevTools() {
                             href={l.url}
                             target="_blank"
                             rel="noreferrer"
-                            className="rounded-md px-2 py-1 font-medium text-green-700 hover:bg-white"
+                            className="rounded-md px-2 py-1 font-medium text-brand-600 hover:bg-white"
                           >
                             Open
                           </a>
@@ -178,12 +178,53 @@ export function DevTools() {
           ))}
 
           <Card>
+            <CardHeader
+              title="Emailed feedback links"
+              description="The Development Team's API stand-in: the same endpoints and status codes as their spec. Open each link on your phone."
+            />
+            <ul className="divide-y divide-ink-100 text-sm">
+              {info.feedback_links.map((l) => (
+                <li key={l.url} className="flex flex-wrap items-center gap-3 px-5 py-3">
+                  <Badge tone={l.scenario === "valid" ? "green" : l.scenario === "completed" ? "navy" : "amber"}>
+                    {l.scenario}
+                  </Badge>
+                  <span className="font-medium">{l.label}</span>
+                  <span className="text-ink-500">
+                    event {l.event_id} · participant {l.participant_id}
+                  </span>
+                  <span className="ml-auto flex gap-2">
+                    <a
+                      href={l.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex h-8 items-center rounded-md bg-brand-500 px-3 text-sm font-medium text-white hover:bg-brand-600"
+                    >
+                      Open
+                    </a>
+                    <Button size="sm" variant="secondary" onClick={() => void copy(l.url)}>
+                      {copied === l.url ? "Copied" : "Copy"}
+                    </Button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="border-t border-ink-100 px-5 py-3 text-xs text-ink-500">
+              Link format:{" "}
+              <code>
+                /{"{event_id}"}/{"{participant_id}"}?token=…
+              </code>
+              . A link that was already used shows &quot;already submitted&quot;, so use{" "}
+              <strong>Reset seed data</strong> to try a valid link again.
+            </p>
+          </Card>
+
+          <Card>
             <CardHeader title="Edge cases" />
             <ul className="space-y-2 p-5 text-sm">
               <li>
                 Invalid link:{" "}
                 <a
-                  className="font-medium text-green-700 underline"
+                  className="font-medium text-brand-600 underline"
                   href={info.invalid_link}
                   target="_blank"
                   rel="noreferrer"
@@ -193,7 +234,7 @@ export function DevTools() {
               </li>
               <li>
                 Join with a code:{" "}
-                <Link className="font-medium text-green-700 underline" href="/join">
+                <Link className="font-medium text-brand-600 underline" href="/join">
                   /join
                 </Link>{" "}
                 (use a mobile number from a sample link, or any new number for a walk-in where allowed)

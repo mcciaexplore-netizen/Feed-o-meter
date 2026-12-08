@@ -1,13 +1,13 @@
-# MCCIA Pulse: registration portal integration
+# MCCIA Feed-O-Meter: registration portal integration
 
-How participants get from the registration portal into Pulse, and how the portal gets the personalised links it sends on WhatsApp.
+How participants get from the registration portal into Feed-O-Meter, and how the portal gets the personalised links it sends on WhatsApp.
 
 ## Overview
 
 ```mermaid
 sequenceDiagram
   participant Portal as Registration portal
-  participant API as Pulse backend
+  participant API as Feed-O-Meter backend
   participant WA as WhatsApp
   participant Phone as Participant's phone
   Portal->>API: POST /programs/{id}/participants/sync (X-Api-Key)
@@ -21,11 +21,11 @@ sequenceDiagram
   API-->>Phone: "Hi Rahul, Effective Communication, ABC Pvt Ltd"
 ```
 
-1. An admin creates the program in Pulse. Its `external_program_id` is the portal's program ID, so the portal can find it.
+1. An admin creates the program in Feed-O-Meter. Its `external_program_id` is the portal's program ID, so the portal can find it.
 2. The portal pushes the registered participants (`sync`). It can call this as often as it likes; it is an upsert.
-3. Pulse creates one **access token** per participant per program.
+3. Feed-O-Meter creates one **access token** per participant per program.
 4. At the end of a session, the portal fetches the links and sends each person their own link on WhatsApp.
-5. The person taps the link. Pulse already knows who they are: no login, no OTP.
+5. The person taps the link. Feed-O-Meter already knows who they are: no login, no OTP.
 
 ## Authentication
 
@@ -42,14 +42,14 @@ X-Api-Key: <portal key>
 
 ## Finding the program
 
-Endpoints use Pulse's program `id`. To find it from the portal's own program ID (`external_program_id`, entered when the program is created in Pulse):
+Endpoints use Feed-O-Meter's program `id`. To find it from the portal's own program ID (`external_program_id`, entered when the program is created in Feed-O-Meter):
 
 ```
-GET /external-programs/CBP-2026-118
+GET /external-programs/2868
 X-Api-Key: <portal key>
 ```
 
-This returns the `Program`, including its `id`. `NOT_FOUND` means nobody has created the program in Pulse yet, or its `external_program_id` was left empty.
+This returns the `Program`, including its `id`. `NOT_FOUND` means nobody has created the program in Feed-O-Meter yet, or its `external_program_id` was left empty.
 
 ## Pushing participants
 
@@ -64,7 +64,7 @@ X-Api-Key: <portal key>
   "participants": [
     {
       "registration_id": "REG-118-001",
-      "person_id": null,
+      "external_participant_id": null,
       "full_name": "Rahul Sharma",
       "mobile": "+91 98765 43210",
       "email": "rahul.sharma@abc-pvt.test",
@@ -77,34 +77,49 @@ X-Api-Key: <portal key>
 }
 ```
 
-| Field | Required | Meaning |
-|---|---|---|
-| `registration_id` | yes | The portal's `registration_id`. Stored in `program_participants.external_registration_id` |
-| `person_id` | no | A person-level ID, **if the portal has one** (the same for a person across programs). Stored in `participants.external_registration_id` |
-| `full_name` | yes | |
-| `mobile` | yes | Any format. Pulse cleans it (see BACKEND-RULES.md §1). Invalid numbers come back in `errors` |
-| `email`, `employee_code`, `department`, `designation` | no | Shown in reports |
-| `remove_missing` | no | `true` = revoke the links of registered participants of this program who are **not** in this list (cancellations). Walk-ins are never removed |
+| Field                                                 | Required | Meaning                                                                                                                                                                                                                                                                                        |
+| ----------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `registration_id`                                     | no       | The portal's `registration_id`. **One registration can include several participants, so it is a group label**: it is not unique and is never used to recognise a person. Stored in `program_participants.external_registration_id` and shown in reports. Leave it out for people added by hand |
+| `external_participant_id`                             | no       | The portal's id for **this one person**, if it has one (the same for a person across programs). **To be confirmed with the portal team.** Stored in `participants.external_participant_id`. This is what lets the sync recognise the same person on the next push                              |
+| `full_name`                                           | yes      |                                                                                                                                                                                                                                                                                                |
+| `mobile`                                              | yes      | Any format. Feed-O-Meter cleans it (see BACKEND-RULES.md §1). Invalid numbers come back in `errors`                                                                                                                                                                                            |
+| `email`, `employee_code`, `department`, `designation` | no       | Shown in reports                                                                                                                                                                                                                                                                               |
+| `remove_missing`                                      | no       | `true` = revoke the links of registered participants of this program who are **not** in this list (cancellations). Walk-ins are never removed                                                                                                                                                  |
 
 How each row is matched (first match wins):
 
-1. Same `registration_id` already enrolled in this program → update that person.
-2. Same `person_id` → that person (a new enrolment if they are not in this program yet).
-3. Same **cleaned mobile number and the same name** → the same person across programs. A number can be shared (an office phone), so a matching number with a different name creates a new person; the two are never merged. The name comparison ignores case, spaces and punctuation; a first-name match counts only when one person with that number has it.
-4. Otherwise → a new person.
+1. Same `external_participant_id` → that person (a new enrolment if they are not in this program yet). Also across programs.
+2. No id: the same **name and the same cleaned mobile number** already enrolled in **this program** → the same person listed again. This makes a second push (or a re-imported Excel file) update people instead of adding them twice. The name comparison ignores case, spaces and punctuation.
+3. Otherwise → a new person.
+
+**A mobile number on its own never matches anyone**, and neither does `registration_id`: offices share one number among many colleagues, and one registration can cover many people. Two people with the same number but different names are always two people.
 
 The person's details are updated with the latest values. A walk-in who later appears in the registration list becomes `source = registration`.
 
 Response:
 
 ```json
-{ "created": 1, "updated": 1, "unchanged": 28, "removed": 0,
-  "errors": [ { "index": 2, "registration_id": "REG-118-032", "code": "MOBILE_INVALID", "message": "Mobile \"12345\" is not a valid 10 digit number" } ] }
+{
+  "created": 1,
+  "updated": 1,
+  "unchanged": 28,
+  "removed": 0,
+  "errors": [
+    {
+      "index": 2,
+      "registration_id": "REG-118-032",
+      "code": "MOBILE_INVALID",
+      "message": "Mobile \"12345\" is not a valid 10 digit number"
+    }
+  ]
+}
 ```
 
 Rows with errors are skipped; the others are saved. The request never fails because of one bad row.
 
-> **Question for the portal team:** is `registration_id` one per person, or one per registration (per program)? Both work, but if there is a person-level ID, please send it as `person_id`.
+> **Answered by the portal team:** `registration_id` is one per registration, and one registration can include several participants (so it is a group, not a person), and two participants can share a mobile number.
+>
+> **Still open (sent to the portal team):** does each participant have their own id inside a registration? If yes, please send it as `external_participant_id`. And can the portal make each participant's **own** mobile number required? If a company contact's number is entered for everyone, every personal link goes to that one phone.
 
 ## Getting the links
 
@@ -132,7 +147,7 @@ X-Api-Key: <portal key>
 
 Revoked enrolments are left out. `mobile` is clean; add the `91` country code when sending on WhatsApp.
 
-After sending, tell Pulse, so admins can see the link status:
+After sending, tell Feed-O-Meter, so admins can see the link status:
 
 ```
 POST /programs/{id}/links/mark-sent
@@ -141,13 +156,13 @@ POST /programs/{id}/links/mark-sent
 
 ## Link formats
 
-| Link | Opens |
-|---|---|
-| `https://<app>/p/{token}` | Participant home: "Hi Rahul". Lists the program's open sessions; if exactly one is open, it goes straight in |
-| `https://<app>/p/{token}/s/{sessionId}` | One session directly (for example, the quiz link) |
-| `https://<app>/join` (optionally `?code=123456`) | Backup: 6-digit code + mobile + name, for anyone whose link failed |
+| Link                                             | Opens                                                                                                        |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `https://<app>/p/{token}`                        | Participant home: "Hi Rahul". Lists the program's open sessions; if exactly one is open, it goes straight in |
+| `https://<app>/p/{token}/s/{sessionId}`          | One session directly (for example, the quiz link)                                                            |
+| `https://<app>/join` (optionally `?code=123456`) | Backup: 6-digit code + mobile + name, for anyone whose link failed                                           |
 
-`<app>` is the Pulse frontend address (`NEXT_PUBLIC_APP_BASE_URL`, for example `https://pulse.mccia.org.in`). The backend builds `link_url` from its own setting for the same address, so both must match.
+`<app>` is the Feed-O-Meter frontend address (`NEXT_PUBLIC_APP_BASE_URL`, for example `https://pulse.mccia.org.in`). The backend builds `link_url` from its own setting for the same address, so both must match.
 
 ## Tokens
 
@@ -161,7 +176,7 @@ POST /programs/{id}/links/mark-sent
 
 ## Sample WhatsApp message
 
-Keep it short; the link preview shows "MCCIA Pulse". Suggested template (WhatsApp Business template variables in `{{ }}`):
+Keep it short; the link preview shows "MCCIA Feed-O-Meter". **Every message starts with the recipient's own name.** When several people share one mobile number, the same phone receives several messages, and the name at the top says whose link each one is. Suggested template (WhatsApp Business template variables in `{{ }}`):
 
 ```
 Hi {{1}},

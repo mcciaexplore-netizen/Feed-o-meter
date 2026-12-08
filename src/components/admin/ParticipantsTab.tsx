@@ -14,6 +14,8 @@ import { Badge, Card, EmptyState, ErrorNotice, Skeleton } from "@/components/ui/
 import { ConfirmDialog, Dialog } from "@/components/ui/Dialog";
 import { SelectField } from "@/components/ui/Field";
 import { useToast } from "@/components/ui/Toast";
+import { AddParticipantDialog } from "./AddParticipantDialog";
+import { ImportParticipantsDialog } from "./ImportParticipantsDialog";
 import { SearchInput, Table, Td, Th, errorMessage, useCopy } from "./common";
 
 const LINK_LABEL: Record<LinkStatus, string> = {
@@ -48,12 +50,21 @@ export function ParticipantsTab({ program }: { program: Program }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [regen, setRegen] = useState<ProgramParticipant | null>(null);
   const [linking, setLinking] = useState<ProgramParticipant | null>(null);
+  const [adding, setAdding] = useState<"one" | "import" | null>(null);
   const list = useQuery({
     queryKey: qk.programParticipants(program.id),
     queryFn: () => programsApi.participants(program.id),
   });
   const all = useMemo(() => list.data?.items ?? [], [list.data]);
   const byId = useMemo(() => new Map(all.map((p) => [p.participant.id, p])), [all]);
+  // who is already in the program, so a list that includes them again updates them instead of adding them twice
+  const enrolledPeople = useMemo(
+    () =>
+      all
+        .filter((p) => p.link_status !== "revoked" && !p.linked_into_participant_id)
+        .map((p) => ({ name: p.participant.full_name, mobile: p.participant.mobile })),
+    [all],
+  );
   const needle = q.trim().toLowerCase();
   const rows = all
     .filter(FILTERS[filter].test)
@@ -127,15 +138,25 @@ export function ParticipantsTab({ program }: { program: Program }) {
             </option>
           ))}
         </SelectField>
-        <div className="ml-auto">
+        <div className="ml-auto flex flex-wrap gap-2">
+          {canManage && (
+            <>
+              <Button variant="secondary" onClick={() => setAdding("one")}>
+                Add person
+              </Button>
+              <Button variant="secondary" onClick={() => setAdding("import")}>
+                Import list
+              </Button>
+            </>
+          )}
           <Button variant="secondary" onClick={copyAll} disabled={!all.length}>
             Copy all links
           </Button>
         </div>
       </div>
       <p className="border-b border-ink-100 bg-ink-50 px-4 py-2 text-xs text-ink-600">
-        Participants come from the registration portal. Each person has a personal link; it is their identity, so send
-        it only to them.
+        Participants come from the registration portal, or you can add them here by hand or from an Excel or CSV list.
+        Each person has a personal link; it is their identity, so send it only to them.
       </p>
       {list.isPending ? (
         <div className="space-y-3 p-5">
@@ -146,7 +167,9 @@ export function ParticipantsTab({ program }: { program: Program }) {
         <EmptyState
           title={all.length ? "Nobody matches" : "No participants yet"}
           body={
-            all.length ? "Try another search or filter." : "They appear here once the registration portal sends them."
+            all.length
+              ? "Try another search or filter."
+              : "They appear here once the registration portal sends them, or add them with Add person or Import list."
           }
         />
       ) : (
@@ -270,6 +293,12 @@ export function ParticipantsTab({ program }: { program: Program }) {
           onDone={invalidate}
         />
       )}
+      {adding === "one" && (
+        <AddParticipantDialog program={program} existing={enrolledPeople} onClose={() => setAdding(null)} />
+      )}
+      {adding === "import" && (
+        <ImportParticipantsDialog program={program} existing={enrolledPeople} onClose={() => setAdding(null)} />
+      )}
     </Card>
   );
 }
@@ -324,13 +353,13 @@ function LinkWalkinDialog({
     <label
       className={cn(
         "flex cursor-pointer items-start gap-3 rounded-lg p-3 ring-1",
-        chosen === p.participant.id ? "bg-green-50 ring-green-600" : "ring-ink-200 hover:bg-ink-50",
+        chosen === p.participant.id ? "bg-brand-50 ring-brand-500" : "ring-ink-200 hover:bg-ink-50",
       )}
     >
       <input
         type="radio"
         name="link-target"
-        className="mt-1 accent-green-700"
+        className="mt-1 accent-brand-500"
         checked={chosen === p.participant.id}
         onChange={() => setChosen(p.participant.id)}
       />

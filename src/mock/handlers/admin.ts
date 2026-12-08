@@ -1,9 +1,10 @@
 import type { CompanyInput, ProgramInput, TrainerInput } from "@/lib/schemas";
 import { cleanMobile } from "@/lib/rules/mobile";
-import { pickByName } from "@/lib/rules/text";
+import { nameMatch } from "@/lib/rules/text";
 import type { EndpointId } from "@/lib/contract/endpoints";
 import type { ParticipantRow, ProgramParticipantRow } from "../db";
-import { MockError, rateLimit, type Ctx } from "../http";
+import { MockError, rateLimit, rateLimitCheck, rateLimitFail, type Ctx } from "../http";
+import { verifyPassword } from "../password";
 import { SEED_ADMIN } from "../seed";
 import { audit, hashToken, newAccessToken, newAdminToken, nowIso, tokenExpiry, uuid } from "../util";
 import {
@@ -44,8 +45,17 @@ export const adminHandlers: Partial<Record<EndpointId, Handler>> = {
     const { email, password } = body as { email: string; password: string };
     const wait = rateLimit(`login:${ip}`, 10, 60_000);
     if (wait) throw new MockError("RATE_LIMITED", undefined, { retry_after_sec: wait });
+    // guessing one account's password: after 8 wrong tries in 15 minutes, wait (the right password still gets a turn only after)
+    const failKey = `login:fail:${email.toLowerCase()}`;
+    const blocked = rateLimitCheck(failKey, 8, 15 * 60_000);
+    if (blocked) throw new MockError("RATE_LIMITED", undefined, { retry_after_sec: blocked });
     const user = d.admin_users.find((u) => u.email.toLowerCase() === email.toLowerCase());
-    if (!user || user.password_hash !== `plain:${password}`) throw new MockError("INVALID_CREDENTIALS");
+    // always run the hash check, even for an unknown email, so the time does not reveal which emails exist
+    const ok = verifyPassword(user?.password_hash ?? null, password);
+    if (!user || !ok) {
+      rateLimitFail(failKey, 15 * 60_000);
+      throw new MockError("INVALID_CREDENTIALS");
+    }
     if (!user.is_active) throw new MockError("ACCOUNT_DISABLED");
     const token = newAdminToken();
     const expires_at = new Date(Date.now() + 12 * 3600_000).toISOString();
@@ -325,8 +335,8 @@ export const adminHandlers: Partial<Record<EndpointId, Handler>> = {
     const program = need(d.programs.find((p) => p.id === params.id));
     const input = body as {
       participants: Array<{
-        registration_id: string;
-        person_id?: string | null;
+        registration_id?: string | null;
+        external_participant_id?: string | null;
         full_name: string;
         mobile: string;
         email?: string | null;
@@ -350,28 +360,33 @@ export const adminHandlers: Partial<Record<EndpointId, Handler>> = {
       if (!mobile) {
         res.errors.push({
           index,
-          registration_id: row.registration_id,
+          registration_id: row.registration_id ?? null,
           code: "MOBILE_INVALID",
           message: `Mobile "${row.mobile}" is not a valid 10 digit number`,
         });
         return;
       }
-      // 1. registration-level id in this program
-      let pp: ProgramParticipantRow | undefined = d.program_participants.find(
-        (x) => x.program_id === program.id && x.external_registration_id === row.registration_id,
-      );
-      let person: ParticipantRow | undefined = pp ? d.participants.find((x) => x.id === pp!.participant_id) : undefined;
-      // 2. person-level id
-      if (!person && row.person_id) person = d.participants.find((x) => x.external_registration_id === row.person_id);
-      // 3. cleaned mobile + name. A number can be shared (office phone), so the mobile alone is not enough:
-      //    the name must match exactly, or by first name when only one person with that number has it.
-      if (!person)
-        person =
-          pickByName(
-            row.full_name,
-            d.participants.filter((x) => x.mobile === mobile),
-            (x) => x.full_name,
-          ) ?? undefined;
+      // Who is this row? Two rules only, and a mobile number on its own is never one of them (offices share numbers):
+      // 1. the portal's per-person id: the same person, also across programs
+      let person: ParticipantRow | undefined = row.external_participant_id
+        ? d.participants.find((x) => x.external_participant_id === row.external_participant_id)
+        : undefined;
+      let pp: ProgramParticipantRow | undefined = person
+        ? d.program_participants.find((x) => x.program_id === program.id && x.participant_id === person!.id)
+        : undefined;
+      // 2. no id: the same name AND the same mobile already enrolled in this program is the same person listed again,
+      //    so pushing or importing a list twice never creates duplicates. registration_id is only a group label.
+      if (!person) {
+        const same = d.program_participants.find((x) => {
+          if (x.program_id !== program.id || x.linked_into_id) return false;
+          const q = d.participants.find((y) => y.id === x.participant_id);
+          return !!q && q.mobile === mobile && nameMatch(row.full_name, q.full_name) === "exact";
+        });
+        if (same) {
+          pp = same;
+          person = d.participants.find((y) => y.id === same.participant_id);
+        }
+      }
       const fields = {
         full_name: row.full_name,
         mobile,
@@ -380,11 +395,12 @@ export const adminHandlers: Partial<Record<EndpointId, Handler>> = {
         department: row.department ?? null,
         designation: row.designation ?? null,
       };
+      const registration = row.registration_id ?? null;
       let changed = false;
       if (!person) {
         person = {
           id: uuid(),
-          external_registration_id: row.person_id ?? null,
+          external_participant_id: row.external_participant_id ?? null,
           company_id: program.company_id,
           source: "registration",
           created_at: ts,
@@ -397,7 +413,7 @@ export const adminHandlers: Partial<Record<EndpointId, Handler>> = {
         Object.assign(
           person,
           fields,
-          row.person_id ? { external_registration_id: row.person_id } : {},
+          row.external_participant_id ? { external_participant_id: row.external_participant_id } : {},
           person.source === "walk_in" ? { source: "registration" } : {},
         );
         if (!person.company_id) person.company_id = program.company_id;
@@ -409,7 +425,7 @@ export const adminHandlers: Partial<Record<EndpointId, Handler>> = {
           id: uuid(),
           program_id: program.id,
           participant_id: person.id,
-          external_registration_id: row.registration_id,
+          external_registration_id: registration,
           enrolment_source: "registration",
           access_token: newAccessToken(),
           token_expires_at: tokenExpiry(program.end_date),
@@ -429,7 +445,7 @@ export const adminHandlers: Partial<Record<EndpointId, Handler>> = {
         res.created += 1;
       } else {
         const before = JSON.stringify(pp);
-        pp.external_registration_id = row.registration_id;
+        if (registration !== null) pp.external_registration_id = registration;
         pp.enrolment_source = "registration";
         if (pp.token_revoked_at && input.remove_missing) {
           // re-added after removal: new token

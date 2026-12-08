@@ -11,7 +11,7 @@ import { Logo } from "@/components/brand/Logo";
 import { SlideView } from "@/components/slides/SlideView";
 import { useToast } from "@/components/ui/Toast";
 import { formatCode, useJoinUrl } from "./useJoinUrl";
-import { toggleFullscreen, usePresenterKeys, useSessionControl } from "./useSessionControl";
+import { quizClockOf, toggleFullscreen, usePresenterKeys, useSessionControl } from "./useSessionControl";
 
 /**
  * The projector window. Shows only combined results: no participant names (except leaderboard display names).
@@ -46,7 +46,7 @@ export function ProjectorScreen() {
     lock: ctl.toggleLock,
     qr: () => setQr((v) => !v),
     fullscreen: toggleFullscreen,
-    timer: () => toast("Quiz timers arrive in Phase 4", "info"),
+    timer: ctl.startQuiz,
   });
 
   return (
@@ -72,7 +72,7 @@ export function ProjectorScreen() {
               <QRCodeSVG value={join.qr} className="size-[55vh]" />
             </div>
             <p className="text-[3vh]">
-              Go to <strong className="text-amber-400">{join.display}</strong> and enter
+              Go to <strong className="text-green-300">{join.display}</strong> and enter
             </p>
             <p className="font-heading text-[12vh] leading-none font-extrabold tracking-wider">
               {formatCode(live.session.join_code)}
@@ -88,7 +88,7 @@ export function ProjectorScreen() {
       <p
         className={`fixed bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-white/10 px-4 py-1.5 text-xs text-white/80 transition-opacity ${hint ? "opacity-100" : "opacity-0"}`}
       >
-        → / ← next and back · H results · L lock voting · Q QR code · F full screen
+        → / ← next and back · T start quiz timer · H results · L lock voting · Q QR code · F full screen
       </p>
     </main>
   );
@@ -123,7 +123,7 @@ function Stage({
               <QRCodeSVG value={joinQr} className="size-48" />
             </div>
             <p className="text-2xl">
-              <strong className="text-amber-400">{joinDisplay}</strong> · code{" "}
+              <strong className="text-green-300">{joinDisplay}</strong> · code{" "}
               <strong className="font-heading text-4xl tracking-wider">{formatCode(s.join_code)}</strong>
             </p>
           </>
@@ -152,6 +152,7 @@ function Stage({
           theme={theme}
           results={interactive || slide.type === "leaderboard" ? live.results : undefined}
           resultsHidden={!!live.slide_state && !live.slide_state.results_visible}
+          quiz={quizClockOf(live)}
           joinCode={formatCode(s.join_code)}
           joinUrl={joinDisplay}
           label={slide.title}

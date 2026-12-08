@@ -29,11 +29,14 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
-# env files (.env.example and .env.development are committed; they hold no secrets)
+# env files (.env.example, .env.development and .env.production are committed; they hold no secrets)
+# .env.production.local holds the first admin's password and the portal key: never commit it
 .env
 .env.local
 .env.*.local
-.env.production
+
+# a production installation's database, uploaded images and backups
+/data/
 
 # mock backend data
 .mock-data/
@@ -44,3 +47,7 @@ yarn-error.log*
 # handover bundles (zips for the backend developer)
 /handover/
 /.next-preview/
+
+# Playwright
+/test-results/
+/playwright-report/

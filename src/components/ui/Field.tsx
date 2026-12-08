@@ -9,7 +9,7 @@ import {
 import { cn } from "@/lib/cn";
 
 const control =
-  "block w-full rounded-lg border-0 bg-white px-3 text-ink-900 ring-1 ring-inset ring-ink-300 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-green-600 disabled:bg-ink-100 disabled:text-ink-500 aria-invalid:ring-danger-600";
+  "block w-full rounded-lg border-0 bg-white px-3 text-ink-900 ring-1 ring-inset ring-ink-300 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:bg-ink-100 disabled:text-ink-500 aria-invalid:ring-danger-600";
 
 interface FieldShellProps {
   label: string;
@@ -168,7 +168,7 @@ export function Toggle({
         onClick={() => onChange(!checked)}
         className={cn(
           "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50",
-          checked ? "bg-green-700" : "bg-ink-300",
+          checked ? "bg-brand-500" : "bg-ink-300",
         )}
       >
         <span

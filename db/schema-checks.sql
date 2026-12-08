@@ -64,11 +64,12 @@ INSERT INTO sessions (program_id, deck_id, title, join_code, pace_mode) VALUES (
 SELECT title, status, join_code, open_join_code FROM sessions ORDER BY title;
 SELECT '--- expect ERROR: reopening the closed session while its code is taken' AS `check`;
 UPDATE sessions SET status = 'live' WHERE id = '00000000-0000-4000-a000-000000000014';
-SELECT '--- expect ERROR: duplicate registration id in program' AS `check`;
+SELECT '--- expect OK: several people share one registration_id (it is a group label, not unique)' AS `check`;
 INSERT INTO participants (id, full_name, mobile) VALUES ('00000000-0000-4000-a000-000000000020', 'Amit Patil', '9876543299');
 INSERT INTO program_participants (program_id, participant_id, external_registration_id, access_token) VALUES ('00000000-0000-4000-a000-000000000004', '00000000-0000-4000-a000-000000000020', 'REG-1', 'tokC');
 SELECT '--- expect OK: two enrolments without registration id (NULLs do not clash)' AS `check`;
-INSERT INTO program_participants (program_id, participant_id, access_token) VALUES ('00000000-0000-4000-a000-000000000004', '00000000-0000-4000-a000-000000000020', 'tokD');
+INSERT INTO participants (id, full_name, mobile) VALUES ('00000000-0000-4000-a000-000000000022', 'Neha Gupta', '9876543294'), ('00000000-0000-4000-a000-000000000023', 'Omkar Jadhav', '9876543293');
+INSERT INTO program_participants (program_id, participant_id, access_token) VALUES ('00000000-0000-4000-a000-000000000004', '00000000-0000-4000-a000-000000000022', 'tokD'), ('00000000-0000-4000-a000-000000000004', '00000000-0000-4000-a000-000000000023', 'tokE');
 
 SELECT '--- expect OK: flag a walk-in for review, then link it into a registered enrolment' AS `check`;
 INSERT INTO participants (id, full_name, mobile, source) VALUES ('00000000-0000-4000-a000-000000000030', 'Sonali S', '9876543210', 'walk_in');
@@ -119,6 +120,31 @@ GROUP BY so.slide_id, so.position, so.label;
 SELECT p.full_name, p.mobile, c.name AS company, r.points_awarded
 FROM responses r JOIN participants p ON p.id = r.participant_id LEFT JOIN companies c ON c.id = p.company_id
 WHERE r.slide_id = '00000000-0000-4000-a000-000000000009';
+
+SELECT '--- expect OK: the portal gives each person an id' AS `check`;
+INSERT INTO participants (id, external_participant_id, full_name, mobile) VALUES ('00000000-0000-4000-a000-000000000040', 'P-9001', 'Kiran Joshi', '9876543297');
+SELECT '--- expect ERROR: the same portal person id on two people' AS `check`;
+INSERT INTO participants (id, external_participant_id, full_name, mobile) VALUES ('00000000-0000-4000-a000-000000000041', 'P-9001', 'Someone Else', '9876543296');
+SELECT '--- expect OK: many people with no portal id (NULLs do not clash)' AS `check`;
+INSERT INTO participants (full_name, mobile) VALUES ('No Id One', '9876543295'), ('No Id Two', '9876543295');
+
+SELECT '--- expect OK: publish the numbered feedback form of an event' AS `check`;
+INSERT INTO event_feedback_forms (event_id, program_id, title, screens, question_count, highest_question_id)
+VALUES (2868, '00000000-0000-4000-a000-000000000004', 'Standard CBP Trainer Feedback', JSON_ARRAY(JSON_OBJECT('screen_id', 's1', 'question_id', 1)), 1, 1);
+SELECT '--- expect ERROR: a second form for the same event id' AS `check`;
+INSERT INTO event_feedback_forms (event_id, program_id, title, screens, question_count)
+VALUES (2868, '00000000-0000-4000-a000-000000000004', 'Duplicate', JSON_ARRAY(), 0);
+SELECT '--- expect ERROR: screens must be a JSON array' AS `check`;
+INSERT INTO event_feedback_forms (event_id, program_id, title, screens, question_count)
+VALUES (2999, '00000000-0000-4000-a000-000000000004', 'Not an array', JSON_OBJECT('a', 1), 0);
+
+SELECT '--- expect OK: a trainer read-only link, then a new one revokes the old' AS `check`;
+INSERT INTO trainer_view_tokens (trainer_id, access_token_hash, expires_at) VALUES ('00000000-0000-4000-a000-000000000003', SHA2('first-token', 256), DATE_ADD(UTC_TIMESTAMP(3), INTERVAL 90 DAY));
+UPDATE trainer_view_tokens SET revoked_at = UTC_TIMESTAMP(3) WHERE trainer_id = '00000000-0000-4000-a000-000000000003' AND revoked_at IS NULL;
+INSERT INTO trainer_view_tokens (trainer_id, access_token_hash, expires_at) VALUES ('00000000-0000-4000-a000-000000000003', SHA2('second-token', 256), DATE_ADD(UTC_TIMESTAMP(3), INTERVAL 90 DAY));
+SELECT revoked_at IS NOT NULL AS revoked FROM trainer_view_tokens WHERE access_token_hash = SHA2('first-token', 256);
+SELECT '--- expect ERROR: the same token hash twice' AS `check`;
+INSERT INTO trainer_view_tokens (trainer_id, access_token_hash, expires_at) VALUES ('00000000-0000-4000-a000-000000000003', SHA2('second-token', 256), DATE_ADD(UTC_TIMESTAMP(3), INTERVAL 90 DAY));
 
 SELECT '--- lookups use indexes' AS `check`;
 EXPLAIN FORMAT=TREE SELECT * FROM program_participants WHERE access_token = 'AbCdEf_token-1';

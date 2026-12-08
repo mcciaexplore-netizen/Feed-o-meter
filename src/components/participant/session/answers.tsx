@@ -10,6 +10,19 @@ import { FormFieldMeta } from "@/lib/schemas/slides";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 
+/** Slide types a participant answers with `AnswerInput` (Q&A, quiz and content slides have their own screens). */
+export const RESPONSE_TYPES = new Set([
+  "multiple_choice",
+  "word_cloud",
+  "open_ended",
+  "scales",
+  "ranking",
+  "hundred_points",
+  "grid_2x2",
+  "guess_number",
+  "quick_form",
+]);
+
 export type AnswerValue = Record<string, unknown>;
 export interface AnswerProps {
   slide: ParticipantSlide;
@@ -52,6 +65,40 @@ export function initialAnswer(slide: ParticipantSlide): AnswerValue {
     default:
       return {};
   }
+}
+
+/** How long the chosen answer stays on screen before the form moves to the next question. */
+export const AUTO_NEXT_MS = 350;
+
+/**
+ * A question answered with one tap: a single choice, or one rating. The forms move to the next question by
+ * themselves after that tap. Typed answers, multi-select and several-row questions are not like this: nobody can tell
+ * when the person has finished them, so they keep the Next button.
+ */
+export function isOneTapQuestion(slide: ParticipantSlide): boolean {
+  if (slide.type === "multiple_choice") return (slide.settings as { multi_select?: boolean }).multi_select !== true;
+  return slide.type === "scales" && slide.options.length === 1;
+}
+
+/** True when this is a one-tap question and the value already holds its answer (the tap that completes it). */
+export function answeredWithOneTap(slide: ParticipantSlide, v: AnswerValue): boolean {
+  if (!isOneTapQuestion(slide)) return false;
+  return slide.type === "multiple_choice"
+    ? set<string[]>(v.option_ids, []).length === 1
+    : Object.keys(set<Record<string, number>>(v.ratings, {})).length === 1;
+}
+
+/**
+ * Should the Next button be left off this screen? Yes for a required one-tap question that is still waiting for its
+ * tap (or is about to move on by itself): the tap IS the way forward. It comes back once the question has an answer
+ * and the person returns to it with Back, and it always stays on optional questions (where it works as "skip").
+ */
+export function hideNextButton(
+  slide: ParticipantSlide,
+  value: AnswerValue,
+  { required, isLast, advancing }: { required: boolean; isLast: boolean; advancing: boolean },
+): boolean {
+  return required && !isLast && isOneTapQuestion(slide) && (advancing || !answeredWithOneTap(slide, value));
 }
 
 /** Cleans the value into the API answer shape, or returns a message saying what is missing. */
@@ -169,13 +216,13 @@ function Choice({ slide, value, onChange }: AnswerProps) {
               key={o.id}
               className={cn(
                 "flex min-h-14 cursor-pointer items-center gap-3 rounded-xl bg-white px-4 py-3 text-lg ring-2 transition-colors",
-                on ? "bg-green-50 ring-green-600" : "ring-ink-200",
+                on ? "bg-brand-50 ring-brand-500" : "ring-ink-200",
               )}
             >
               <input
                 type={multi ? "checkbox" : "radio"}
                 name={`q-${slide.id}`}
-                className="size-5 shrink-0 accent-green-700"
+                className="size-5 shrink-0 accent-brand-500"
                 checked={on}
                 onChange={() => toggle(o.id)}
               />
@@ -217,7 +264,7 @@ function Words({ slide, value, onChange }: AnswerProps) {
                 onChange({ words: next });
               }}
               className={cn(
-                "h-14 w-full rounded-xl bg-white px-4 text-lg ring-2 focus:ring-green-600 focus:outline-none",
+                "h-14 w-full rounded-xl bg-white px-4 text-lg ring-2 focus:ring-brand-500 focus:outline-none",
                 tooLong ? "ring-danger-600" : "ring-ink-200",
               )}
             />
@@ -241,7 +288,7 @@ function Open({ slide, value, onChange }: AnswerProps) {
         rows={5}
         value={text}
         onChange={(e) => onChange({ text: e.target.value })}
-        className="w-full rounded-xl bg-white p-4 text-lg ring-2 ring-ink-200 focus:ring-green-600 focus:outline-none"
+        className="w-full rounded-xl bg-white p-4 text-lg ring-2 ring-ink-200 focus:ring-brand-500 focus:outline-none"
       />
       <p className="mt-1 text-right text-sm text-ink-500">{t("open.left", { n: limit - text.length })}</p>
     </div>
@@ -259,9 +306,12 @@ function Scales({ slide, value, onChange }: AnswerProps) {
       {slide.options.map((o) => (
         <fieldset key={o.id} className="rounded-xl bg-white p-3 ring-1 ring-ink-200">
           <legend className="sr-only">{o.label}</legend>
-          <p aria-hidden className="mb-2 font-medium text-navy-900">
-            {o.label}
-          </p>
+          {/* a lone rating is already named by the question above it, so its label is not repeated */}
+          {slide.options.length > 1 && (
+            <p aria-hidden className="mb-2 font-medium text-navy-900">
+              {o.label}
+            </p>
+          )}
           <div
             className={cn("grid gap-1.5", values.length > 6 ? "grid-cols-6" : "")}
             style={values.length <= 6 ? { gridTemplateColumns: `repeat(${values.length}, minmax(0, 1fr))` } : undefined}
@@ -273,7 +323,7 @@ function Scales({ slide, value, onChange }: AnswerProps) {
                   key={v}
                   className={cn(
                     "grid h-12 cursor-pointer place-items-center rounded-lg text-lg font-semibold ring-1",
-                    on ? "bg-green-700 text-white ring-green-700" : "bg-ink-50 text-navy-900 ring-ink-200",
+                    on ? "bg-brand-500 text-white ring-brand-500" : "bg-ink-50 text-navy-900 ring-ink-200",
                   )}
                 >
                   <input
@@ -376,7 +426,7 @@ function Grid({ slide, value, onChange }: AnswerProps) {
                 step={1}
                 value={pos[o.id]?.[axis] ?? min}
                 onChange={(e) => setAxis(o.id, axis, Number(e.target.value))}
-                className="mt-1 h-8 w-full accent-green-700"
+                className="mt-1 h-8 w-full accent-brand-500"
               />
             </label>
           ))}
@@ -405,7 +455,7 @@ function Guess({ slide, value, onChange }: AnswerProps) {
           const n = Number(e.target.value);
           onChange(e.target.value === "" || !Number.isFinite(n) ? {} : { value: Math.min(max, Math.max(min, n)) });
         }}
-        className="h-16 w-full rounded-xl bg-white text-center font-heading text-3xl font-bold ring-2 ring-ink-200 focus:ring-green-600 focus:outline-none"
+        className="h-16 w-full rounded-xl bg-white text-center font-heading text-3xl font-bold ring-2 ring-ink-200 focus:ring-brand-500 focus:outline-none"
       />
       <input
         type="range"
@@ -415,7 +465,7 @@ function Guess({ slide, value, onChange }: AnswerProps) {
         step={step}
         value={v ?? (min + max) / 2}
         onChange={(e) => onChange({ value: Number(e.target.value) })}
-        className="h-8 w-full accent-green-700"
+        className="h-8 w-full accent-brand-500"
       />
     </div>
   );
@@ -436,14 +486,14 @@ function Form({ slide, value, onChange }: AnswerProps) {
           </label>
         );
         const cls =
-          "h-13 w-full rounded-xl bg-white px-4 text-lg ring-2 ring-ink-200 focus:outline-none focus:ring-green-600";
+          "h-13 w-full rounded-xl bg-white px-4 text-lg ring-2 ring-ink-200 focus:outline-none focus:ring-brand-500";
         if (m.field_type === "checkbox")
           return (
             <label key={o.id} className="flex min-h-12 items-center gap-3 rounded-xl bg-white px-4 ring-1 ring-ink-200">
               <input
                 id={id}
                 type="checkbox"
-                className="size-5 accent-green-700"
+                className="size-5 accent-brand-500"
                 checked={fields[o.id] === true}
                 onChange={(e) => setF(o.id, e.target.checked)}
               />

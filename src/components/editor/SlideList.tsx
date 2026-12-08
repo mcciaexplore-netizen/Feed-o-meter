@@ -136,7 +136,7 @@ function Thumb({
           aria-label={`${name}${slide.title ? `, ${slide.title}` : ""}`}
           className={cn(
             "block min-w-0 flex-1 overflow-hidden rounded-md ring-2 transition",
-            selected ? "ring-green-600" : "ring-transparent hover:ring-ink-300",
+            selected ? "ring-brand-500" : "ring-transparent hover:ring-ink-300",
           )}
         >
           <div className="pointer-events-none">

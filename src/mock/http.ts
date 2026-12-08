@@ -1,7 +1,9 @@
 import os from "node:os";
+import { isProduction } from "./mode";
+import { safeEqual } from "./password";
 import { hashToken } from "./util";
 import { ERROR_CODES, type ErrorCode } from "@/lib/schemas";
-import type { AdminUserRow, MockDb, ProgramParticipantRow, JoinTokenRow } from "./db";
+import type { AdminUserRow, MockDb, ProgramParticipantRow, JoinTokenRow, TrainerRow } from "./db";
 
 export class MockError extends Error {
   constructor(
@@ -36,6 +38,8 @@ export interface Ctx {
   body: unknown;
   admin: AdminUserRow | null;
   participant: ParticipantAuth | null;
+  /** Set on trainer read-only link endpoints. */
+  trainer?: TrainerRow | null;
   ip: string;
   baseUrl: string;
 }
@@ -75,10 +79,30 @@ export function resolveParticipant(d: MockDb, req: Request): ParticipantAuth {
   throw new MockError("TOKEN_INVALID");
 }
 
+/** The trainer behind a read-only link (X-Trainer-Token). */
+export function resolveTrainerView(d: MockDb, req: Request): TrainerRow {
+  const token = req.headers.get("x-trainer-token")?.trim();
+  if (!token) throw new MockError("TOKEN_MISSING");
+  const row = d.trainer_view_tokens.find((t) => t.token === token);
+  if (!row) throw new MockError("TOKEN_INVALID");
+  if (row.revoked_at) throw new MockError("TOKEN_REVOKED");
+  if (new Date(row.expires_at).getTime() < Date.now()) throw new MockError("TOKEN_EXPIRED");
+  const trainer = d.trainers.find((t) => t.id === row.trainer_id);
+  if (!trainer) throw new MockError("TOKEN_INVALID");
+  return trainer;
+}
+
+/**
+ * The registration portal's key (header X-API-Key). Production: PORTAL_API_KEY, and without it the portal endpoints
+ * stay shut. Local testing: MOCK_PORTAL_API_KEY, else the well-known test key.
+ */
 export function portalKeyValid(req: Request): boolean {
   const key = req.headers.get("x-api-key");
-  const expected = process.env.MOCK_PORTAL_API_KEY || "dev-portal-key";
-  return !!key && key === expected;
+  const expected = isProduction()
+    ? (process.env.PORTAL_API_KEY ?? "")
+    : process.env.MOCK_PORTAL_API_KEY || "dev-portal-key";
+  if (!key || !expected) return false;
+  return safeEqual(Buffer.from(key), Buffer.from(expected));
 }
 
 // ---------- rate limiting (sliding window, in memory) ----------
@@ -87,6 +111,22 @@ const g = globalThis as unknown as { __mcciaRate?: Map<string, number[]> };
 const hits: Map<string, number[]> = (g.__mcciaRate ??= new Map());
 
 /** Returns seconds to wait if over the limit, else null and records the hit. */
+/** Seconds to wait if `key` already has `max` recorded failures inside the window, else null. Records nothing. */
+export function rateLimitCheck(key: string, max: number, windowMs: number): number | null {
+  const now = Date.now();
+  const list = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
+  hits.set(key, list);
+  return list.length >= max ? Math.ceil((windowMs - (now - list[0]!)) / 1000) : null;
+}
+
+/** Record one failure for `key` (see rateLimitCheck). */
+export function rateLimitFail(key: string, windowMs: number) {
+  const now = Date.now();
+  const list = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
+  list.push(now);
+  hits.set(key, list);
+}
+
 export function rateLimit(key: string, max: number, windowMs: number): number | null {
   const now = Date.now();
   const list = (hits.get(key) ?? []).filter((t) => now - t < windowMs);

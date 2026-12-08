@@ -1,38 +1,53 @@
 @import "tailwindcss";
 
 /*
- * MCCIA Pulse design tokens.
- * Brand: navy #0B1F3A, green #2E8B57, amber #E8A33D.
+ * MCCIA Feed-O-Meter design tokens, taken from mcciapune.com and the official MCCIA logo:
+ *   brand blue #146CAA (the logo's letters, buttons and headings), deep blue #003961 (dark surfaces), green #18AB56 (the
+ *   logo's "a"), white pages, pill-shaped buttons. Amber is kept only for warnings and the quiz.
  * Accessibility notes:
- *  - Brand green on white is 4.0:1, so body text and buttons use green-700 (#1F623D, 7.1:1).
- *  - Amber is a background/accent colour; text on amber is navy.
+ *  - White text on brand-500 is 5.6:1. Body text and links on white use brand-600 (7:1) or navy-900.
+ *  - Green text on white uses green-700 (5.8:1); green-500 is for bars and decoration only.
  */
 @theme static {
-  --font-heading: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
-  --font-sans: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-nunito), ui-sans-serif, system-ui, sans-serif;
 
-  --color-navy-50: #eef2f8;
-  --color-navy-100: #d6dfec;
-  --color-navy-200: #aebfd8;
-  --color-navy-300: #7f97bb;
-  --color-navy-400: #4f6e9b;
-  --color-navy-500: #2f4f7e;
-  --color-navy-600: #1c3763;
-  --color-navy-700: #132a4e;
-  --color-navy-800: #0e2242;
-  --color-navy-900: #0b1f3a;
-  --color-navy-950: #061226;
+  /* MCCIA blue: buttons, links, selection */
+  --color-brand-50: #eaf3fa;
+  --color-brand-100: #d2e6f5;
+  --color-brand-200: #a6cdeb;
+  --color-brand-300: #78b1de;
+  --color-brand-400: #4a95d0;
+  --color-brand-500: #146caa;
+  --color-brand-600: #115c91;
+  --color-brand-700: #0e4c78;
+  --color-brand-800: #0b3c60;
+  --color-brand-900: #082d48;
 
-  --color-green-50: #ecf7f1;
-  --color-green-100: #d1eddd;
-  --color-green-200: #a5dbbd;
-  --color-green-300: #6fc296;
-  --color-green-400: #45a774;
-  --color-green-500: #2e8b57;
-  --color-green-600: #26774a;
-  --color-green-700: #1f623d;
-  --color-green-800: #194e31;
-  --color-green-900: #133b25;
+  /* MCCIA deep blue: text, sidebar, projector */
+  --color-navy-50: #eef5fa;
+  --color-navy-100: #d8e8f4;
+  --color-navy-200: #b0d0e8;
+  --color-navy-300: #82b2d5;
+  --color-navy-400: #5390be;
+  --color-navy-500: #2f73a8;
+  --color-navy-600: #1a5d93;
+  --color-navy-700: #0d4d80;
+  --color-navy-800: #064270;
+  --color-navy-900: #003961;
+  --color-navy-950: #00253f;
+
+  /* MCCIA green: progress, success */
+  --color-green-50: #ecf8f1;
+  --color-green-100: #d2f0df;
+  --color-green-200: #a3deb9;
+  --color-green-300: #6ccb93;
+  --color-green-400: #3dbd74;
+  --color-green-500: #18ab56;
+  --color-green-600: #0f8040;
+  --color-green-700: #0c6b34;
+  --color-green-800: #09562a;
+  --color-green-900: #074421;
 
   --color-amber-50: #fdf6ea;
   --color-amber-100: #fae8c8;
@@ -69,8 +84,8 @@
   --color-quiz-teal: #13807f;
 
   --radius-card: 0.875rem;
-  --shadow-card: 0 1px 2px rgb(11 31 58 / 0.06), 0 1px 3px rgb(11 31 58 / 0.08);
-  --shadow-pop: 0 10px 30px -10px rgb(11 31 58 / 0.35);
+  --shadow-card: 0 1px 2px rgb(0 57 97 / 0.06), 0 1px 3px rgb(0 57 97 / 0.08);
+  --shadow-pop: 0 10px 30px -10px rgb(0 57 97 / 0.35);
 }
 
 /* Slide themes. A slide frame sets data-theme="light" | "navy". */
@@ -78,20 +93,20 @@
   --slide-bg: #ffffff;
   --slide-fg: var(--color-navy-900);
   --slide-muted: var(--color-ink-600);
-  --slide-accent: var(--color-green-700);
-  --slide-accent-2: var(--color-amber-400);
+  --slide-accent: var(--color-brand-600);
+  --slide-accent-2: var(--color-green-600);
   --slide-surface: var(--color-navy-50);
-  --slide-bar: var(--color-green-500);
+  --slide-bar: var(--color-brand-500);
   --slide-track: var(--color-ink-100);
 }
 [data-theme="navy"] {
   --slide-bg: var(--color-navy-900);
   --slide-fg: #ffffff;
   --slide-muted: var(--color-navy-200);
-  --slide-accent: var(--color-amber-400);
-  --slide-accent-2: var(--color-green-300);
+  --slide-accent: var(--color-green-300);
+  --slide-accent-2: var(--color-brand-300);
   --slide-surface: var(--color-navy-800);
-  --slide-bar: var(--color-amber-400);
+  --slide-bar: var(--color-green-400);
   --slide-track: var(--color-navy-700);
 }
 
@@ -109,8 +124,12 @@
     @apply font-heading tracking-tight;
   }
   :focus-visible {
-    outline: 3px solid var(--color-amber-400);
+    outline: 3px solid var(--color-brand-500);
     outline-offset: 2px;
+  }
+  .bg-navy-900 :focus-visible,
+  [data-theme="navy"] :focus-visible {
+    outline-color: #ffffff;
   }
   @media (prefers-reduced-motion: reduce) {
     *,

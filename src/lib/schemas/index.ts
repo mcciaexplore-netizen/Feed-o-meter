@@ -5,3 +5,4 @@ export * from "./slides";
 export * from "./results";
 export * from "./live";
 export * from "./reports";
+export * from "./eventFeedback";

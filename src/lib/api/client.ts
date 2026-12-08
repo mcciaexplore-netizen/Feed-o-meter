@@ -19,6 +19,8 @@ type CallOptions<K extends EndpointId> = {
   signal?: AbortSignal;
   /** Override the stored participant token (e.g. the token just read from the URL). */
   participantToken?: string;
+  /** The trainer's read-only link token (from /t/{token}). Sent in X-Trainer-Token, never in the URL of the API call. */
+  trainerToken?: string;
 } & (PathParams<Endpoints[K]["path"]> extends undefined
   ? { params?: undefined }
   : { params: PathParams<Endpoints[K]["path"]> }) &
@@ -37,6 +39,7 @@ export async function call<K extends EndpointId>(id: K, opts: CallOptions<K>): P
     body?: unknown;
     signal?: AbortSignal;
     participantToken?: string;
+    trainerToken?: string;
   };
   let url = apiBase() + fillPath(def.path, o.params);
   if (o.query) {
@@ -55,6 +58,7 @@ export async function call<K extends EndpointId>(id: K, opts: CallOptions<K>): P
     const t = o.participantToken ?? getParticipantToken();
     if (t) headers["X-Participant-Token"] = t;
   }
+  if (def.auth === "trainer" && o.trainerToken) headers["X-Trainer-Token"] = o.trainerToken;
   let body: BodyInit | undefined;
   if (o.body instanceof FormData) body = o.body;
   else if (o.body !== undefined) {

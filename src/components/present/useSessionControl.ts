@@ -6,6 +6,8 @@ import { decksApi, sessionsApi } from "@/lib/api";
 import { isApiError } from "@/lib/api/errors";
 import { qk } from "@/lib/api/keys";
 import type { ControlAction, LiveState } from "@/lib/schemas";
+import { isQuizType } from "@/lib/schemas";
+import type { QuizClock } from "@/components/slides/SlideView";
 import { announceChange } from "@/lib/realtime/localSync";
 
 /** Presenter actions shared by the projector window (keyboard) and the presenter view (buttons + keyboard). */
@@ -48,6 +50,7 @@ export function useSessionControl(sessionId: string, live: LiveState | null, ref
   );
 
   const state = live?.slide_state;
+  const onQuiz = !!live?.current_slide && isQuizType(live.current_slide.type);
   return {
     slides,
     index,
@@ -60,7 +63,16 @@ export function useSessionControl(sessionId: string, live: LiveState | null, ref
     toggleResults: () => state && void act(state.results_visible ? "hide_results" : "show_results"),
     toggleLock: () => state && void act(state.voting_locked ? "unlock" : "lock"),
     reset: () => void act("reset_slide"),
+    /** Quiz timer: starts the countdown on the current question (T). Does nothing on other slides or if already started. */
+    startQuiz: () => onQuiz && state?.quiz_status === "not_started" && void act("start_quiz"),
+    endQuiz: () => onQuiz && state?.quiz_status === "running" && void act("end_quiz"),
   };
+}
+
+/** The quiz timer state for SlideView (null for slides that are not quiz questions). */
+export function quizClockOf(live: LiveState | null): QuizClock | null {
+  const st = live?.slide_state;
+  return st?.quiz_status ? { status: st.quiz_status, endsAt: st.quiz_ends_at } : null;
 }
 
 /** Presenter keyboard shortcuts. Ignored while typing in a field. */

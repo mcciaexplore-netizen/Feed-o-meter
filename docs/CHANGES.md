@@ -1,0 +1,57 @@
+# What changed since the first zip (23 Nov 2026)
+
+For the backend developer. The first zip had the Phase 1 to 3 documents. Everything below was added or changed after it. Each item says what changed, why, and what you need to do. The generated files ([API-CONTRACT.md](API-CONTRACT.md), [openapi.yaml](openapi.yaml)) already contain all of it.
+
+> **MySQL.** The first schema was tested on MySQL 8.4. The changes in section 1 have **not** been run on a MySQL server yet. Please run `db/schema.sql` and then `db/schema-checks.sql` and tell us about any "expect ERROR" line that does not fail or any "expect OK" line that does.
+
+## 1. Database
+
+| Change                                                                                                                                                                                    | Why                                                                                                                                       | What to do                                         |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `participants.external_registration_id` is now **`participants.external_participant_id`** (unique, nullable, **to be confirmed**)                                                         | You told us `registration_id` is per registration and can cover several people, so the column that recognises a person needs its own name | Use the new name. NULLs never clash                |
+| `program_participants.external_registration_id` stays, but is now a **group label**: the `UNIQUE (program_id, external_registration_id)` key is **removed** and replaced by a plain index | One registration can include several participants, so it cannot be unique                                                                 | Drop the unique key if you built the first version |
+| New table **`event_feedback_forms`**                                                                                                                                                      | The numbered feedback form of an MCCIA event (emailed links, see DEVTEAM-INTEGRATION.md)                                                  | Create it. One row per event id and per program    |
+| New table **`trainer_view_tokens`**                                                                                                                                                       | The trainer's read-only link                                                                                                              | Create it. Only the sha256 of the token is stored  |
+
+The Development Team's table `events_event_feedback_participants` is **theirs** and not part of this schema.
+
+## 2. API
+
+| Change                                                                                                                                                                                                                          | What to do                                                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Sync body**: `person_id` is renamed **`external_participant_id`**, and `registration_id` is now **optional**                                                                                                                  | Update the endpoint. See the new matching rules below                                                                                                        |
+| **Sync matching changed** (BACKEND-RULES §9): `external_participant_id`, else the same name and same mobile already in this program, else a new person. A mobile number on its own, and a `registration_id`, never match anyone | Implement as written. Tests: `src/mock/sync.test.ts`                                                                                                         |
+| New: `GET` and `PUT /programs/{id}/event-feedback`, `GET /event-feedback/{eventId}/form` (public)                                                                                                                               | The numbered feedback form. See DEVTEAM-INTEGRATION.md and BACKEND-RULES §13                                                                                 |
+| New: `POST /trainers/{id}/view-link` and `GET /trainer-view/report`, with a new auth kind: header **`X-Trainer-Token`**                                                                                                         | The trainer's read-only link. BACKEND-RULES §14. Add the header to your CORS allow-list                                                                      |
+| `ParticipantSlide.settings` for a `quiz_select` slide now carries **`multiple_correct`** (true when more than one option is right)                                                                                              | A phone-safe hint so the phone can offer "choose all the correct answers". It never says which options are right. Add it when you build the phone-safe slide |
+| The Phase 4 endpoints are now implemented and tested in the mock: `saveProgress`, `completeSession`, `myScore`, `leaderboard`, `participantState.quiz_outcome`, and `start_quiz` / `end_quiz`                                   | Use `src/mock/handlers/live.ts` and `src/mock/quiz.test.ts` as the reference                                                                                 |
+| The Phase 5 report endpoints are implemented in the mock                                                                                                                                                                        | Reference: `src/mock/handlers/reports.ts`, `src/mock/reports.test.ts`. Rules in BACKEND-RULES §15                                                            |
+| Admin users (`/admin-users`) already existed in the contract. The admin screen for them is now built                                                                                                                            | Nothing new to build                                                                                                                                         |
+
+> **Standard feedback template (4 Dec 2026).** `db/seed-templates.sql` now holds a **5-question** feedback form, one question per phone screen: overall rating (1 to 5), trainer rating (1 to 5), recommend (0 to 10), topics for future programs (several can be ticked), what could be improved (text). Each rating is its own question with one statement, so the emailed form sends 5 numbered answers (it used to send up to 12). The phone moves to the next question by itself after a one-tap answer (a single choice or a single rating); typed answers and multi-select still use Next, and the last screen has Submit. This is front-end behaviour only: no API or database rule changed.
+
+> **New product name (8 Dec 2026).** The app was called "MCCIA Pulse" (briefly "MCCIA Samvad", "MCCIA Awaaz", "MCCIA Buzz" and "MCCIA Manthan") and is now **MCCIA Feed-O-Meter**. This is a display name only: table names, API paths and token formats are unchanged, so nothing in your build changes. The documents in this zip use the new name.
+
+> **A real built-in backend (8 Dec 2026).** The built-in backend can now run as a real installation (`MCCIA_MODE=production`, started by `START-APP.bat`; see [RUNNING.md](RUNNING.md)). It serves the same contract at `/api/v1`, keeps its data in a SQLite file (one table per kind of record, written in one transaction per change, daily backups), starts empty (the two templates and one admin), stores passwords as scrypt hashes, limits sign-in attempts, and switches off the test endpoints (`/_dev/...`), the stand-in for the Development Team's APIs and the `/dev` pages. The registration portal key comes from `PORTAL_API_KEY`. **This is optional for you:** if you build the real backend, keep doing so and point the app at it with `NEXT_PUBLIC_API_BASE_URL`; nothing in the contract changed. The code (`src/mock/`) is a working reference for the rules, and `scripts/smoke-production.ts` checks a whole run, including a restart.
+
+## 3. Rules
+
+- **Join rate limits now count failed attempts only** (BACKEND-RULES §3 and §10). The first version limited all attempts to 10 per minute per IP and 5 per code + number per 15 minutes. That would lock out a training hall that shares one Wi-Fi address, and a company that shares one office number among many people. Now: 5 failed per code + number per 15 minutes, 30 failed per IP per 15 minutes, 300 successful joins per IP per 10 minutes.
+- **A quiz timer running out is a change without a write.** The server must compute `quiz_status` from the database clock on every request. See REALTIME-EVENTS.md "Changes that happen without a write".
+- **Every WhatsApp message starts with the recipient's own name** (REGISTRATION-PORTAL-INTEGRATION.md). With a shared number, the same phone gets several messages.
+- Everything else in BACKEND-RULES §1 to §12 is unchanged (scoring formula, one answer per person per slide, UTC, who sees names).
+
+## 4. New documents
+
+- [DEVTEAM-INTEGRATION.md](DEVTEAM-INTEGRATION.md): how the feedback page uses the Development Team's two APIs, how replies are judged, how answers become the `responses` array, and **eight questions for the Development Team**.
+- [REALTIME-EVENTS.md](REALTIME-EVENTS.md) now has "Expected load, in plain numbers" (a phone poll is about 2 KB; 100 phones at 1.5 s is about 67 requests a second).
+
+## 5. Environment variables the app now reads
+
+`DEVTEAM_API_BASE_URL`, `DEVTEAM_APP_KEY`, `NEXT_PUBLIC_DEVTEAM_API_MODE`, `NEXT_PUBLIC_DEVTEAM_API_BASE_URL`. See `.env.example`. None of them is for your backend: they are for the Development Team's API.
+
+## 6. Open questions that block nothing yet
+
+1. Does each participant have their own id inside a registration (`external_participant_id`)? (portal team)
+2. Can the portal make each participant's own mobile number required? (portal team)
+3. How will the AI team read the answers saved through the Development Team's API, for reports? (Development Team, DEVTEAM-INTEGRATION.md question 5)

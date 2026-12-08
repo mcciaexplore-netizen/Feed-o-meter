@@ -58,7 +58,7 @@ export function Tabs<K extends string>({
               onKeyDown={(e) => onKey(e, i)}
               className={cn(
                 "-mb-px flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium whitespace-nowrap",
-                selected ? "border-green-700 text-navy-900" : "border-transparent text-ink-500 hover:text-navy-800",
+                selected ? "border-brand-500 text-navy-900" : "border-transparent text-ink-500 hover:text-navy-800",
               )}
             >
               {t.label}

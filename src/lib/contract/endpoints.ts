@@ -17,12 +17,14 @@ import * as E from "../schemas/entities";
 import * as S from "../schemas/slides";
 import * as L from "../schemas/live";
 import * as R from "../schemas/reports";
+import * as EF from "../schemas/eventFeedback";
 import { Leaderboard, SlideResults } from "../schemas/results";
 
 export type AuthKind =
   | "public"
   | "admin" // Authorization: Bearer <admin token>
   | "participant" // X-Participant-Token: <token>
+  | "trainer" // X-Trainer-Token: <token> (the trainer's read-only link, never a login)
   | "portal"; // X-Api-Key: <portal key>, or an admin Bearer token
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -428,7 +430,7 @@ export const endpoints = {
     group: "feedback",
     summary: "Registration portal pushes or updates participants (upsert)",
     description:
-      "Matching order per row: program_participants.external_registration_id → participants.external_registration_id (person_id) → cleaned mobile + matching name (a number can be shared) → create new. See REGISTRATION-PORTAL-INTEGRATION.md.",
+      "Matching per row: external_participant_id (the portal's per-person id) → otherwise the same name and the same cleaned mobile already enrolled in THIS program (the same person listed again) → otherwise a new person. A mobile number alone never matches anyone, because several people can share one number. registration_id is only a group label. See REGISTRATION-PORTAL-INTEGRATION.md.",
     body: E.ParticipantSyncRequest,
     response: E.ParticipantSyncResponse,
     errors: ["NOT_FOUND", "PORTAL_KEY_INVALID"],
@@ -845,6 +847,48 @@ export const endpoints = {
     errors: ["NOT_FOUND"],
   }),
 
+  // ---------------- Event feedback (emailed links, Development Team integration) ----------------
+  getEventFeedback: ep({
+    method: "GET",
+    path: "/programs/{id}/event-feedback",
+    auth: "admin",
+    roles: MANAGERS,
+    tag: "Event feedback",
+    phase: 5,
+    group: "feedback",
+    summary: "The feedback form published for the program's MCCIA event (form is null until published)",
+    response: EF.EventFeedbackSetup,
+    errors: ["NOT_FOUND"],
+  }),
+  publishEventFeedback: ep({
+    method: "PUT",
+    path: "/programs/{id}/event-feedback",
+    auth: "admin",
+    roles: MANAGERS,
+    tag: "Event feedback",
+    phase: 5,
+    group: "feedback",
+    summary: "Publish (or update) the emailed feedback form from a template",
+    description:
+      "The program's external_program_id must be the numeric MCCIA event id. Every question gets a number (question_id). Publishing again keeps the numbers of questions that are still in the template, so answers already saved stay valid.",
+    body: EF.EventFeedbackPublishRequest,
+    response: EF.EventFeedbackSetup,
+    errors: ["NOT_FOUND", "VALIDATION_ERROR"],
+  }),
+  eventFeedbackForm: ep({
+    method: "GET",
+    path: "/event-feedback/{eventId}/form",
+    auth: "public",
+    tag: "Event feedback",
+    phase: 5,
+    group: "feedback",
+    summary: "The questions of an event's feedback form (public)",
+    description:
+      "Called by the feedback page after the Development Team validation API accepted the link. It carries no answers and no names.",
+    response: EF.EventFeedbackForm,
+    errors: ["NOT_FOUND"],
+  }),
+
   // ---------------- Reports ----------------
   sessionReport: ep({
     method: "GET",
@@ -881,6 +925,34 @@ export const endpoints = {
     summary: "Trainer scores across programs over time (no participant names)",
     response: R.TrainerReport,
     errors: ["NOT_FOUND"],
+  }),
+  createTrainerViewLink: ep({
+    method: "POST",
+    path: "/trainers/{id}/view-link",
+    auth: "admin",
+    roles: MANAGERS,
+    tag: "Reports",
+    phase: 5,
+    group: "reports",
+    summary: "Create the trainer's read-only link (replaces the previous one)",
+    description:
+      "The trainer opens the link and sees their own combined scores, never participant names. It is not a login. A new link revokes the old one. It expires after 90 days.",
+    response: R.TrainerViewLink,
+    status: 201,
+    errors: ["NOT_FOUND"],
+  }),
+  trainerViewReport: ep({
+    method: "GET",
+    path: "/trainer-view/report",
+    auth: "trainer",
+    tag: "Reports",
+    phase: 5,
+    group: "reports",
+    summary: "The trainer's own report, opened through their read-only link",
+    description:
+      "Same content as GET /trainers/{id}/report for the trainer the token belongs to. Combined scores only.",
+    response: R.TrainerReport,
+    errors: ["TOKEN_MISSING", "TOKEN_INVALID", "TOKEN_EXPIRED", "TOKEN_REVOKED"],
   }),
   companyReport: ep({
     method: "GET",

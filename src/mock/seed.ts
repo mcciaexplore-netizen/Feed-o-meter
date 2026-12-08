@@ -7,6 +7,8 @@
  *  - program 1 (upcoming): draft "Day 1 Feedback" and "Final Quiz" sessions
  *  - program 2 (completed): CLOSED feedback and quiz sessions with realistic responses
  */
+import { seedDevTeam } from "./devteam";
+import { buildEventForm, eventIdOf, highestQuestionId } from "./eventForm";
 import { getSettings } from "@/lib/schemas";
 import { cleanMobile } from "@/lib/rules/mobile";
 import { competitionRanks, isSelectCorrect, quizPoints } from "@/lib/rules/scoring";
@@ -123,6 +125,9 @@ export function buildSeed(): MockDb {
     response_items: [],
     qna_questions: [],
     qna_upvotes: [],
+    trainer_view_tokens: [],
+    event_feedback_forms: [],
+    devteam_feedback_participants: [],
     audit_log: [],
   };
 
@@ -219,9 +224,10 @@ export function buildSeed(): MockDb {
     updated_at: ts,
   };
   d.decks.push(feedbackTpl);
+  // Five questions, one per phone screen. The first three are answered with a single tap, so the form moves on by itself.
   addSlide(d, feedbackTpl.id, {
     type: "scales",
-    title: "Rate the session",
+    title: "How would you rate this session overall?",
     settings: {
       min: 1,
       max: 5,
@@ -230,18 +236,21 @@ export function buildSeed(): MockDb {
       required: true,
       report_role: "trainer_rating",
     },
-    options: [
-      "Content relevance to my work",
-      "Trainer's subject knowledge",
-      "Clarity of delivery",
-      "Interaction and engagement",
-      "Time management",
-      "Venue and arrangements",
-      "Overall satisfaction",
-    ].map((label) => ({ label, kind: "statement" as const })),
+    options: [{ label: "Overall satisfaction", kind: "statement" }],
   });
-  addSlide(d, feedbackTpl.id, { type: "open_ended", title: "What did you find most useful?" });
-  addSlide(d, feedbackTpl.id, { type: "open_ended", title: "What could be improved?" });
+  addSlide(d, feedbackTpl.id, {
+    type: "scales",
+    title: "How would you rate the trainer's knowledge and delivery?",
+    settings: {
+      min: 1,
+      max: 5,
+      min_label: "Poor",
+      max_label: "Excellent",
+      required: true,
+      report_role: "trainer_rating",
+    },
+    options: [{ label: "Trainer's knowledge and delivery", kind: "statement" }],
+  });
   addSlide(d, feedbackTpl.id, {
     type: "scales",
     title: "How likely are you to recommend this program to a colleague?",
@@ -269,11 +278,7 @@ export function buildSeed(): MockDb {
       "Excel and data skills",
     ].map((label) => ({ label })),
   });
-  addSlide(d, feedbackTpl.id, {
-    type: "word_cloud",
-    title: "Describe today's session in one word",
-    settings: { max_entries: 1, max_words_per_entry: 1, profanity_filter: true },
-  });
+  addSlide(d, feedbackTpl.id, { type: "open_ended", title: "What could be improved?" });
 
   const quizTpl = {
     id: uuid(),
@@ -405,7 +410,7 @@ export function buildSeed(): MockDb {
       const full_name = newName();
       const participant: ParticipantRow = {
         id: uuid(),
-        external_registration_id: null,
+        external_participant_id: null,
         full_name,
         mobile: newMobile(),
         email: `${full_name.toLowerCase().replace(/[^a-z]+/g, ".")}@${opts.companyId === abc.id ? "abc-pvt" : "sahyadri-auto"}.test`,
@@ -450,7 +455,7 @@ export function buildSeed(): MockDb {
     end: "2026-12-13",
     status: "scheduled",
     trainers: [{ id: t1.id, role: "lead" }],
-    extId: "CBP-2026-118",
+    extId: "2868", // the MCCIA event id (digits): the number in emailed feedback links
     regPrefix: "REG-118",
     empPrefix: "ABC",
     sent: 25,
@@ -465,7 +470,7 @@ export function buildSeed(): MockDb {
       { id: t2.id, role: "lead" },
       { id: t3.id, role: "co_trainer" },
     ],
-    extId: "CBP-2026-104",
+    extId: "2871",
     regPrefix: "REG-104",
     empPrefix: "SAC",
     sent: 30,
@@ -531,7 +536,7 @@ export function buildSeed(): MockDb {
   // a walk-in who came through the join code for the quiz
   const walkin: ParticipantRow = {
     id: uuid(),
-    external_registration_id: null,
+    external_participant_id: null,
     full_name: "Ganesh Lokhande",
     mobile: newMobile(),
     email: null,
@@ -715,7 +720,7 @@ export function buildSeed(): MockDb {
   sharedB.participant.mobile = sharedA.participant.mobile;
   const flagged: ParticipantRow = {
     id: uuid(),
-    external_registration_id: null,
+    external_participant_id: null,
     full_name: `Sonali ${sharedB.participant.full_name.split(" ").at(-1)}`,
     mobile: sharedA.participant.mobile,
     email: null,
@@ -837,6 +842,16 @@ export function buildSeed(): MockDb {
         .reduce((t, r) => t + (r.points_awarded ?? 0), 0),
     })),
   );
+
+  // The emailed feedback form for each event, published from the feedback template, and the Development Team stand-in.
+  for (const program of d.programs) {
+    const eventId = eventIdOf(program);
+    if (eventId) {
+      const form = buildEventForm(d, program, feedbackTpl, eventId);
+      d.event_feedback_forms.push({ ...form, program_id: program.id, highest_question_id: highestQuestionId(form) });
+    }
+  }
+  seedDevTeam(d);
 
   // one wrong-person report in program 1 for the admin to see
   p1.enrolments[7]!.pp.wrong_person_reported_at = ts;

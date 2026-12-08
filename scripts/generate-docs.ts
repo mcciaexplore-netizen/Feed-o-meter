@@ -13,6 +13,8 @@ import nodeCrypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { z as Z } from "zod";
+import { eventFeedbackHandlers } from "../src/mock/handlers/eventFeedback";
+import { reportHandlers } from "../src/mock/handlers/reports";
 
 // ---------- deterministic ids, tokens and clock (so the docs do not change on every run) ----------
 let uuidCounter = 0;
@@ -147,7 +149,7 @@ async function main() {
     params?: Record<string, string>;
     query?: Record<string, unknown>;
     body?: unknown;
-    as?: "admin" | "participant" | "none";
+    as?: "admin" | "participant" | "trainer" | "none";
   };
   const samples: Record<string, Sample> = {
     login: { body: { email: "admin@mccia.test", password: "pulse-admin-1" }, as: "none" },
@@ -235,6 +237,18 @@ async function main() {
       as: "none",
     },
     reportWrongPerson: { body: { note: "This is my colleague's link" }, as: "participant" },
+    // phases 4 and 5
+    leaderboard: { params: { id: quizSession.id }, query: { limit: 10 } },
+    myScore: { params: { id: quizSession.id }, as: "participant" },
+    sessionReport: { params: { id: fbSession.id } },
+    programReport: { params: { id: program2.id } },
+    trainerReport: { params: { id: trainer.id } },
+    companyReport: { params: { id: company.id }, query: { include_names: "true" } },
+    createTrainerViewLink: { params: { id: trainer.id } },
+    trainerViewReport: { as: "trainer" },
+    getEventFeedback: { params: { id: program1.id } },
+    publishEventFeedback: { params: { id: program1.id }, body: { template_deck_id: fbTpl.id } },
+    eventFeedbackForm: { params: { eventId: program1.external_program_id! }, as: "none" },
   };
 
   const handlers = {
@@ -244,6 +258,8 @@ async function main() {
     ...deckHandlers,
     ...teamHandlers,
     ...liveHandlers,
+    ...reportHandlers,
+    ...eventFeedbackHandlers,
   } as Record<string, (ctx: unknown) => unknown>;
   const trim = (v: unknown, max = 2): unknown => {
     if (Array.isArray(v)) return v.slice(0, max).map((x) => trim(x, max));
@@ -271,6 +287,7 @@ async function main() {
         baseUrl: BASE,
         admin: def.auth === "admin" || def.auth === "portal" ? admin : null,
         participant: def.auth === "participant" ? { pp: pp1, source: "whatsapp_link", joinToken: null } : null,
+        trainer: def.auth === "trainer" ? trainer : null,
       };
       const result = await h(ctx);
       const check = def.response.safeParse(result);
@@ -308,12 +325,14 @@ async function main() {
     public: "Public (no auth)",
     admin: "Admin: `Authorization: Bearer <token>`",
     participant: "Participant: `X-Participant-Token: <token>`",
+    trainer: "Trainer read-only link: `X-Trainer-Token: <token>` (from the link `/t/{token}`, not a login)",
     portal: "Registration portal: `X-Api-Key: <portal key>` (or an admin Bearer token, not presenter)",
   };
   const SECURITY: Record<string, unknown[]> = {
     public: [],
     admin: [{ AdminBearer: [] }],
     participant: [{ ParticipantToken: [] }],
+    trainer: [{ TrainerToken: [] }],
     portal: [{ PortalKey: [] }, { AdminBearer: [] }],
   };
   const paths: Record<string, Record<string, unknown>> = {};
@@ -416,6 +435,8 @@ async function main() {
     "Q&A": "Moderation of Q&A questions and open ended answers.",
     Reports: "Session, program, trainer and company reports. Admin only, full identity.",
     Participant: "Phone endpoints, authenticated by X-Participant-Token.",
+    "Event feedback":
+      "The numbered feedback form of an MCCIA event, for the emailed links of the Development Team integration (docs/DEVTEAM-INTEGRATION.md). The Development Team's own two APIs are described there, not here.",
   };
   const tags = [...new Set(entries.map(([, d]) => d.tag))].map((name) => ({
     name,
@@ -424,10 +445,10 @@ async function main() {
   const openapi = {
     openapi: "3.1.0",
     info: {
-      title: "MCCIA Pulse API",
+      title: "MCCIA Feed-O-Meter API",
       version: "1.0.0-phase1",
       description:
-        "Backend contract for MCCIA Pulse. GENERATED from src/lib/contract/endpoints.ts by `npm run docs`; do not edit by hand. " +
+        "Backend contract for MCCIA Feed-O-Meter. GENERATED from src/lib/contract/endpoints.ts by `npm run docs`; do not edit by hand. " +
         "All timestamps are ISO 8601 UTC. All ids are UUIDs. Every error uses the ApiError shape.",
     },
     servers: [
@@ -444,6 +465,12 @@ async function main() {
           in: "header",
           name: "X-Participant-Token",
           description: "Personal link token or join-code token. Never in a query string.",
+        },
+        TrainerToken: {
+          type: "apiKey",
+          in: "header",
+          name: "X-Trainer-Token",
+          description: "The trainer's read-only link token. Never in a query string.",
         },
         PortalKey: {
           type: "apiKey",
@@ -496,7 +523,7 @@ async function main() {
   }
   const md: string[] = [];
   const json = (v: unknown) => "```json\n" + JSON.stringify(v, null, 2) + "\n```";
-  md.push(`# MCCIA Pulse: API contract
+  md.push(`# MCCIA Feed-O-Meter: API contract
 
 > **Generated** from \`src/lib/contract/endpoints.ts\` and the Zod schemas by \`npm run docs\`. Do not edit by hand.
 > Machine-readable version: [openapi.yaml](openapi.yaml) (OpenAPI 3.1). Rules the backend must enforce: [BACKEND-RULES.md](BACKEND-RULES.md).
@@ -511,7 +538,7 @@ ${buildOrder()}
 - **Ids** are UUIDs. **Timestamps** are ISO 8601 in UTC (\`2026-12-12T09:30:00.000Z\`). **Dates** (program start/end) are \`YYYY-MM-DD\` in IST.
 - **Nullable vs optional**: response fields are always present; "nullable" means the value can be \`null\`. In PATCH bodies, omitted fields are left unchanged.
 - **Lists** that can grow large are paginated: \`?page=1&page_size=50\` → \`{ items, total, page, page_size }\`.
-- **CORS**: allow the frontend origin(s), the \`Authorization\`, \`X-Participant-Token\` and \`Content-Type\` headers.
+- **CORS**: allow the frontend origin(s), the \`Authorization\`, \`X-Participant-Token\`, \`X-Trainer-Token\` and \`Content-Type\` headers.
 
 ## Authentication
 
@@ -519,6 +546,7 @@ ${buildOrder()}
 |---|---|---|
 | Admin | \`Authorization: Bearer <token>\` from \`POST /auth/login\` | Admin screens, presenter |
 | Participant | \`X-Participant-Token: <token>\` | Phones. Token from the WhatsApp link (\`/p/{token}\`) or from \`POST /join\`. **Never** in a query string. |
+| Trainer link | \`X-Trainer-Token: <token>\` | The trainer's read-only page (\`/t/{token}\`). Not a login: it opens that trainer's combined scores only. **Never** in a query string. |
 | Registration portal | \`X-Api-Key: <portal key>\` (an admin Bearer token also works) | Portal server: participant sync and link list |
 | Public | none | \`POST /auth/login\`, \`POST /join\` |
 

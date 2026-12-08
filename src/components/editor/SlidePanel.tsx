@@ -326,13 +326,13 @@ function OptionsEditor({
                     ? "Field label, e.g. Employee code"
                     : `${rule.noun[0]!.toUpperCase()}${rule.noun.slice(1)} ${i + 1}`
                 }
-                className="h-9 min-w-0 flex-1 rounded-md bg-white px-2.5 text-sm ring-1 ring-ink-300 ring-inset focus:ring-2 focus:ring-green-600 focus:outline-none"
+                className="h-9 min-w-0 flex-1 rounded-md bg-white px-2.5 text-sm ring-1 ring-ink-300 ring-inset focus:ring-2 focus:ring-brand-500 focus:outline-none"
               />
               {slide.type === "quiz_select" && (
                 <label className="flex shrink-0 items-center gap-1.5 text-sm">
                   <input
                     type="checkbox"
-                    className="size-4 accent-green-700"
+                    className="size-4 accent-brand-500"
                     checked={o.is_correct}
                     onChange={(e) => patchOpt(o.key, { is_correct: e.target.checked })}
                   />
@@ -418,7 +418,7 @@ function OptionImage({ option, onChange }: { option: DraftOption; onChange(url: 
           </button>
         </>
       ) : (
-        <label htmlFor={id} className="cursor-pointer text-green-700 underline">
+        <label htmlFor={id} className="cursor-pointer text-brand-600 underline">
           {busy ? "Uploading…" : "Add image"}
         </label>
       )}
@@ -509,7 +509,7 @@ function ListEditor({
               aria-label={`${noun} ${i + 1}`}
               value={it}
               onChange={(e) => onChange(items.map((x, j) => (j === i ? e.target.value : x)))}
-              className="h-9 flex-1 rounded-md px-2.5 text-sm ring-1 ring-ink-300 ring-inset focus:ring-2 focus:ring-green-600 focus:outline-none"
+              className="h-9 flex-1 rounded-md px-2.5 text-sm ring-1 ring-ink-300 ring-inset focus:ring-2 focus:ring-brand-500 focus:outline-none"
             />
             <IconButton label={`Remove ${noun} ${i + 1}`} onClick={() => onChange(items.filter((_, j) => j !== i))}>
               ✕
@@ -565,8 +565,8 @@ export function TypePicker({
                   onClick={() => onPick(t)}
                   aria-current={t === current || undefined}
                   className={cn(
-                    "rounded-lg p-3 text-left ring-1 hover:bg-green-50 hover:ring-green-600",
-                    t === current ? "bg-green-50 ring-2 ring-green-700" : "ring-ink-200",
+                    "rounded-lg p-3 text-left ring-1 hover:bg-brand-50 hover:ring-brand-500",
+                    t === current ? "bg-green-50 ring-2 ring-brand-500" : "ring-ink-200",
                   )}
                 >
                   <span className="block text-sm font-semibold text-navy-900">{SLIDE_TYPE_LABELS[t]}</span>

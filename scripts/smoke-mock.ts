@@ -21,11 +21,12 @@ function check(name: string, ok: boolean, extra?: unknown) {
 async function req(
   method: string,
   path: string,
-  opts: { body?: unknown; admin?: string; participant?: string; apiKey?: string; ip?: string } = {},
+  opts: { body?: unknown; admin?: string; participant?: string; trainer?: string; apiKey?: string; ip?: string } = {},
 ) {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (opts.admin) headers.Authorization = `Bearer ${opts.admin}`;
   if (opts.participant) headers["X-Participant-Token"] = opts.participant;
+  if (opts.trainer) headers["X-Trainer-Token"] = opts.trainer;
   if (opts.apiKey) headers["X-Api-Key"] = opts.apiKey;
   if (opts.ip) headers["X-Forwarded-For"] = opts.ip;
   const res = await fetch(BASE + path, {
@@ -296,8 +297,10 @@ async function main() {
     { admin: A },
   );
   check(
-    "feedback template has 6 slides, 7 statements",
-    fbTpl.json.slides.length === 6 && fbTpl.json.slides[0].options.length === 7,
+    "feedback template has 5 questions, one per screen (one statement each on the rating questions)",
+    fbTpl.json.slides.length === 5 &&
+      fbTpl.json.slides[0].options.length === 1 &&
+      fbTpl.json.slides[1].options.length === 1,
   );
   const p2 = programs.json.items.find((p: { status: string }) => p.status === "completed");
   const sess = await req("GET", `/programs/${p2.id}/sessions`, { admin: A });
@@ -305,11 +308,8 @@ async function main() {
     "program 2 has 2 closed sessions",
     sess.json.items.length === 2 && sess.json.items.every((s: { status: string }) => s.status === "closed"),
   );
-  const notYet = await req("GET", `/sessions/${sess.json.items[0].id}/report`, { admin: A });
-  check(
-    "later-phase endpoint → 501 NOT_IMPLEMENTED",
-    notYet.status === 501 && notYet.json.error.code === "NOT_IMPLEMENTED",
-  );
+  const report = await req("GET", `/sessions/${sess.json.items[0].id}/report`, { admin: A });
+  check("no endpoint answers 501 NOT_IMPLEMENTED any more (the session report works)", report.status === 200);
   check("unknown path → 404", (await req("GET", "/nope", { admin: A })).status === 404);
 
   console.log("Phase 2: decks, slides, sessions, media, team");
@@ -520,6 +520,274 @@ async function main() {
     (await req("PATCH", `/admin-users/${meUser.id}`, { admin: A, body: { is_active: false } })).status === 409,
   );
 
+  {
+    // phases 4 and 5 and the emailed feedback flow: their own block, so the names above are not reused
+    console.log("Quiz: timer, scoring, outcome (phase 4)");
+    const decks = (await req("GET", "/decks?template=true", { admin: A })).json.items as {
+      id: string;
+      title: string;
+      template_category: string;
+    }[];
+    const quizTpl = decks.find((d) => d.title === "Quiz template: Effective Communication")!;
+    const fbTpl = decks.find((d) => d.title === "Standard CBP Trainer Feedback")!;
+    const live = (await req("GET", "/_dev/info")).json;
+    const prog = live.programs.find((p: { title: string }) => p.title === "Effective Communication");
+    const tok = (i: number) => (prog.sample_links[i].url as string).split("/p/")[1] as string;
+    const mkSession = async (title: string, tpl: string, pace: string) =>
+      (
+        await req("POST", `/programs/${prog.id}/sessions`, {
+          admin: A,
+          body: { title, template_deck_id: tpl, pace_mode: pace, allow_walkins: false, results_hidden: false },
+        })
+      ).json;
+    const qs = await mkSession("Smoke quiz", quizTpl.id, "presenter");
+    await req("POST", `/sessions/${qs.id}/start`, { admin: A });
+    const qdeck = (await req("GET", `/decks/${qs.deck_id}`, { admin: A })).json;
+    const q1 = qdeck.slides.find((x: { type: string }) => x.type === "quiz_select");
+    const right = q1.options.filter((o: { is_correct: boolean }) => o.is_correct).map((o: { id: string }) => o.id);
+    const control = (action: string, slide_id?: string) =>
+      req("POST", `/sessions/${qs.id}/control`, { admin: A, body: { action, slide_id } });
+    await control("goto_slide", q1.id);
+    const answerBody = (ids: string[]) => ({
+      slide_id: q1.id,
+      answer: { option_ids: ids },
+      client_submission_id: "smoke-quiz-0001",
+    });
+    check(
+      "answer before the timer starts → QUIZ_NOT_STARTED",
+      (await req("POST", `/sessions/${qs.id}/responses`, { participant: tok(4), body: answerBody(right) })).json.error
+        .code === "QUIZ_NOT_STARTED",
+    );
+    const started = await control("start_quiz");
+    check(
+      "start_quiz sets a running window",
+      started.json.slide_state.quiz_status === "running" && !!started.json.slide_state.quiz_ends_at,
+    );
+    const sub = await req("POST", `/sessions/${qs.id}/responses`, { participant: tok(4), body: answerBody(right) });
+    check(
+      "correct answer accepted, receipt does not reveal correctness",
+      sub.status === 200 && !JSON.stringify(sub.json).includes("is_correct"),
+      sub.json,
+    );
+    check(
+      "a quiz answer cannot be changed → ANSWER_LOCKED",
+      (
+        await req("POST", `/sessions/${qs.id}/responses`, {
+          participant: tok(4),
+          body: { ...answerBody(right), client_submission_id: "smoke-quiz-0002" },
+        })
+      ).json.error.code === "ANSWER_LOCKED",
+    );
+    const mid = await req("GET", `/sessions/${qs.id}/participant-state`, { participant: tok(4) });
+    check(
+      "no outcome while the timer runs",
+      mid.json.quiz_outcome === null && mid.json.slide_state.quiz_status === "running",
+    );
+    await control("end_quiz");
+    const after = await req("GET", `/sessions/${qs.id}/participant-state`, { participant: tok(4) });
+    const out = after.json.quiz_outcome;
+    check(
+      "outcome after the timer: correct, 500 to 1000 points, rank 1",
+      out && out.is_correct && out.points_awarded >= 500 && out.points_awarded <= 1000 && out.rank === 1,
+      out,
+    );
+    const lb = await req("GET", `/sessions/${qs.id}/leaderboard`, { admin: A });
+    check("leaderboard lists the player", lb.status === 200 && lb.json.entries[0].points === out.points_awarded);
+    const mine = await req("GET", `/sessions/${qs.id}/my-score`, { participant: tok(4) });
+    check("my-score matches", mine.json.points === out.points_awarded && mine.json.rank === 1);
+
+    console.log("Self-paced feedback: resume and submit (phase 4)");
+    const fs2 = await mkSession("Smoke feedback", fbTpl.id, "audience");
+    await req("POST", `/sessions/${fs2.id}/start`, { admin: A });
+    const st0 = (await req("GET", `/sessions/${fs2.id}/participant-state`, { participant: tok(5) })).json;
+    check("self-paced state lists every slide for the phone", st0.slides.length >= 5 && st0.last_slide_id === null);
+    const second = st0.slides[1];
+    check(
+      "progress saved",
+      (await req("POST", `/sessions/${fs2.id}/progress`, { participant: tok(5), body: { last_slide_id: second.id } }))
+        .status === 200,
+    );
+    check(
+      "progress remembered for resume",
+      (await req("GET", `/sessions/${fs2.id}/participant-state`, { participant: tok(5) })).json.last_slide_id ===
+        second.id,
+    );
+    const emptyComplete = await req("POST", `/sessions/${fs2.id}/complete`, { participant: tok(5), body: {} });
+    check(
+      "submit feedback with required slides empty → INVALID_ANSWER",
+      emptyComplete.json?.error?.code === "INVALID_ANSWER",
+      emptyComplete,
+    );
+    const required = st0.slides.filter((x: { settings: { required?: boolean } }) => x.settings.required === true);
+    for (const sl of required) {
+      const ratings = Object.fromEntries(sl.options.map((o: { id: string }) => [o.id, 4]));
+      const r = await req("POST", `/sessions/${fs2.id}/responses`, {
+        participant: tok(5),
+        body: { slide_id: sl.id, answer: { ratings }, client_submission_id: `smoke-fb-${sl.id.slice(0, 8)}` },
+      });
+      if (r.status !== 200) check(`answer required slide ${sl.title}`, false, r.json);
+    }
+    check(
+      "submit feedback once the required slides are answered",
+      (await req("POST", `/sessions/${fs2.id}/complete`, { participant: tok(5), body: {} })).status === 200,
+    );
+    check(
+      "completed_at is set",
+      (await req("GET", `/sessions/${fs2.id}/participant-state`, { participant: tok(5) })).json.completed_at !== null,
+    );
+
+    console.log("Reports (phase 5)");
+    const sr = await req("GET", `/sessions/${fs2.id}/report`, { admin: A });
+    check(
+      "session report: rows, totals, non-responders add up",
+      sr.status === 200 &&
+        sr.json.rows.length === sr.json.totals.expected &&
+        sr.json.totals.responded + sr.json.non_responders.length === sr.json.totals.expected,
+    );
+    const row = sr.json.rows.find(
+      (r: { participant: { mobile: string } }) => r.participant.mobile === prog.sample_links[5].mobile,
+    );
+    check(
+      "each answer sits next to the person (name, mobile, company)",
+      row &&
+        row.answers.length === required.length &&
+        !!row.participant.company_name &&
+        row.answers[0].display.length > 0,
+    );
+    check(
+      "quiz session report carries the leaderboard",
+      (await req("GET", `/sessions/${qs.id}/report`, { admin: A })).json.leaderboard !== null,
+    );
+    const pr = await req("GET", `/programs/${prog.id}/report`, { admin: A });
+    check(
+      "program report",
+      pr.status === 200 && pr.json.quiz.sessions.length >= 1 && Array.isArray(pr.json.feedback.statements),
+    );
+    const trainerId = prog.id && (await req("GET", `/programs/${prog.id}`, { admin: A })).json.trainers[0].trainer_id;
+    const tr = await req("GET", `/trainers/${trainerId}/report`, { admin: A });
+    check(
+      "trainer report has no participant names",
+      tr.status === 200 && !JSON.stringify(tr.json).includes(prog.sample_links[4].name),
+    );
+    const companyId = (await req("GET", `/programs/${prog.id}`, { admin: A })).json.company.id;
+    const hidden = await req("GET", `/companies/${companyId}/report`, { admin: A });
+    const shown = await req("GET", `/companies/${companyId}/report?include_names=true`, { admin: A });
+    check(
+      "company report hides names unless asked",
+      hidden.json.programs.every((x: { participants: unknown }) => x.participants === null) &&
+        shown.json.programs.some((x: { participants: unknown[] | null }) => (x.participants?.length ?? 0) > 0),
+    );
+    check(
+      "presenter cannot open reports → 403",
+      (await req("GET", `/sessions/${fs2.id}/report`, { admin: pres })).status === 403,
+    );
+
+    console.log("Trainer read-only link (phase 5)");
+    const link1 = await req("POST", `/trainers/${trainerId}/view-link`, { admin: A });
+    const t1 = (link1.json.link_url as string).split("/t/")[1] as string;
+    check("link made", link1.status === 201 && t1.length >= 40);
+    const view = await req("GET", "/trainer-view/report", { trainer: t1 });
+    check(
+      "the link opens that trainer's combined report",
+      view.status === 200 &&
+        view.json.trainer.id === trainerId &&
+        !JSON.stringify(view.json).includes(prog.sample_links[4].name),
+    );
+    check("no token → TOKEN_MISSING", (await req("GET", "/trainer-view/report")).json.error.code === "TOKEN_MISSING");
+    await req("POST", `/trainers/${trainerId}/view-link`, { admin: A });
+    check(
+      "a new link revokes the old one → TOKEN_REVOKED",
+      (await req("GET", "/trainer-view/report", { trainer: t1 })).json.error.code === "TOKEN_REVOKED",
+    );
+
+    console.log("Emailed feedback form and the Development Team stand-in");
+    const form = await req("GET", "/event-feedback/2868/form");
+    check(
+      "public form by event id",
+      form.status === 200 &&
+        form.json.event_id === 2868 &&
+        form.json.question_count === 5 &&
+        !JSON.stringify(form.json).includes("is_correct"),
+    );
+    check(
+      "unknown event → NOT_FOUND",
+      (await req("GET", "/event-feedback/999999/form")).json.error.code === "NOT_FOUND",
+    );
+    const setup = await req("GET", `/programs/${prog.id}/event-feedback`, { admin: A });
+    check("admin sees the published form", setup.json.event_id === 2868 && setup.json.form !== null);
+    const again = await req("PUT", `/programs/${prog.id}/event-feedback`, {
+      admin: A,
+      body: { template_deck_id: fbTpl.id },
+    });
+    check(
+      "publishing again keeps question numbers",
+      JSON.stringify(again.json.form.screens.map((x: { question_id: number | null }) => x.question_id)) ===
+        JSON.stringify(setup.json.form.screens.map((x: { question_id: number | null }) => x.question_id)),
+    );
+    const ROOT = BASE.replace("/api/mock", "");
+    const dev = async (path: string, body: unknown) => {
+      const r = await fetch(`${ROOT}/api/devteam${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      return { status: r.status, json: (await r.json()) as any }; // eslint-disable-line @typescript-eslint/no-explicit-any
+    };
+    const demo = live.feedback_links.find((l: { scenario: string }) => l.scenario === "valid");
+    const demoToken = new URL(demo.url).searchParams.get("token");
+    const ids = { event_id: demo.event_id, participant_id: demo.participant_id, token: demoToken };
+    const v1 = await dev("/session/validate", ids);
+    check(
+      "API 1 (stand-in) accepts a good link",
+      v1.status === 200 && v1.json.valid === true && v1.json.success === true,
+      v1.json,
+    );
+    check(
+      "API 1 refuses a wrong token (403)",
+      (await dev("/session/validate", { ...ids, token: "not-the-right-token" })).status === 403,
+    );
+    check(
+      "API 2 saves all answers in one request",
+      (
+        await dev("/response/save", {
+          ...ids,
+          responses: [
+            { question_id: 1, answer: "5" },
+            { question_id: 2, answer: "Real examples" },
+          ],
+        })
+      ).json.success === true,
+    );
+    check(
+      "a second save is refused (409, Completed)",
+      (await dev("/response/save", { ...ids, responses: [{ question_id: 1, answer: "1" }] })).status === 409,
+    );
+    check("API 1 now says Completed", (await dev("/session/validate", ids)).json.status === "Completed");
+    const expired = live.feedback_links.find((l: { scenario: string }) => l.scenario === "expired");
+    const exp = await dev("/session/validate", {
+      event_id: expired.event_id,
+      participant_id: expired.participant_id,
+      token: new URL(expired.url).searchParams.get("token"),
+    });
+    check("an expired link → 410", exp.status === 410);
+
+    console.log("Participants: add and import (sync endpoint)");
+    const sync = (participants: unknown[]) =>
+      req("POST", `/programs/${prog.id}/participants/sync`, {
+        admin: A,
+        body: { participants, remove_missing: false },
+      });
+    const first = await sync([
+      { full_name: "Smoke One", mobile: "9822055501" },
+      { full_name: "Smoke Two", mobile: "98220 55501" },
+    ]);
+    check("two people on one number are two people", first.json.created === 2);
+    const second2 = await sync([
+      { full_name: "Smoke One", mobile: "9822055501" },
+      { full_name: "Smoke Two", mobile: "9822055501" },
+    ]);
+    check("listing them again adds nobody", second2.json.created === 0 && second2.json.unchanged === 2, second2.json);
+  }
   await req("POST", "/_dev/reset");
   console.log(`\n${passes} passed, ${failures} failed`);
   process.exit(failures ? 1 : 0);

@@ -1,4 +1,4 @@
-# MCCIA Pulse: rules the backend must enforce
+# MCCIA Feed-O-Meter: rules the backend must enforce
 
 The frontend checks many of these too, but **only the backend's checks count**: phones can be tampered with. The mock backend (`src/mock`) follows every rule below. When in doubt, compare your API's behaviour with the mock's.
 
@@ -14,20 +14,21 @@ Clean every mobile number **before matching and before storing**. The same rule 
 4. If it has 11 digits and starts with `0`, drop the `0`.
 5. The result must be exactly 10 digits, starting with 6, 7, 8 or 9. Otherwise the number is invalid: return `MOBILE_INVALID` from `POST /join`, or a per-row error in the sync response.
 
-| Input | Stored |
-|---|---|
-| `+91 98765 43210` | `9876543210` |
-| `+91-98765-43210` | `9876543210` |
-| `919876543210` | `9876543210` |
-| `09876543210` | `9876543210` |
-| `(098) 765-43210` | `9876543210` |
-| `12345`, `5876543210` | invalid |
+| Input                 | Stored       |
+| --------------------- | ------------ |
+| `+91 98765 43210`     | `9876543210` |
+| `+91-98765-43210`     | `9876543210` |
+| `919876543210`        | `9876543210` |
+| `09876543210`         | `9876543210` |
+| `(098) 765-43210`     | `9876543210` |
+| `12345`, `5876543210` | invalid      |
 
 Reference implementation and tests: `src/lib/rules/mobile.ts` and `src/lib/rules/rules.test.ts`.
 
 **A mobile number is not unique to one person.** Two registered people can share an office number, so `participants.mobile` is indexed but not unique. Wherever a mobile number is used to find a person (join code, portal sync), the **name** must also be checked when more than one person has that number (§3, §9).
 
 **Name comparison** (reference: `nameMatch` and `pickByName` in `src/lib/rules/text.ts`):
+
 - Normalise both names: Unicode NFKC, lowercase, replace `. , ' - _` with spaces, then trim and collapse spaces. "Rahul S. Sharma" becomes "rahul s sharma".
 - **Exact**: the normalised full names are equal.
 - **First name**: the first words are equal.
@@ -57,10 +58,11 @@ Reference implementation and tests: `src/lib/rules/mobile.ts` and `src/lib/rules
 
 ## 3. Join code (`POST /join`)
 
-1. **Rate limit**:
-   - 10 requests per minute per IP
-   - 5 attempts per join code + mobile number per 15 minutes
-   - Over either limit → `RATE_LIMITED` with `details.retry_after_sec`
+1. **Rate limit** (only **failed** attempts count: an unknown code, an invalid number, or a number that is not registered. People joining successfully never use up the allowance, because a training hall shares one Wi-Fi address and a company often shares one office number among many colleagues. We tested 12 people on one number and 40 joins from one address):
+   - 5 failed attempts per join code + mobile number per 15 minutes
+   - 30 failed attempts per IP per 15 minutes
+   - 300 successful joins per IP per 10 minutes (only to stop a flood)
+   - Over a limit → `RATE_LIMITED` with `details.retry_after_sec`
 2. Find the session whose `join_code` matches **and whose status is not `closed`**. If there is none → `JOIN_CODE_INVALID`.
 3. Clean the mobile number (§1). If it is invalid → `MOBILE_INVALID`.
 4. Find the **candidates**: active enrolments in that session's program (not revoked, not linked) whose person has this cleaned mobile number. If any of them are registered (`enrolment_source = registration`), use only the registered ones.
@@ -88,6 +90,7 @@ Reports flag every participation where a join code was used (`join_code_used`), 
 ### One person, one identity
 
 A join-code token is **not** a second identity: it belongs to the same enrolment, and so the same `participants.id`, as the person's WhatsApp link.
+
 - **Store every answer, Q&A question, upvote and participation under `participants.id`**, never under a token or enrolment. When a phone asks for its saved answers, look them up by `participant_id`. So whether someone answers through the code and later opens their WhatsApp link, or the other way round, they see the same answers.
 - `UNIQUE (session_id, participant_id)` on `session_participations` and `UNIQUE (session_id, slide_id, participant_id)` on `responses` keep it to **one row per person** in every report.
 - Mock tests that check this: `src/mock/identity.test.ts`.
@@ -97,6 +100,7 @@ A join-code token is **not** a second identity: it belongs to the same enrolment
 Flagged walk-ins (`needs_review = TRUE`) are listed on the program's Participants tab. An admin either links them to the registered person they really are, or keeps them as a separate walk-in.
 
 **Link** (`POST /programs/{id}/participants/{participantId}/link` with `{ registered_participant_id }`). In one transaction:
+
 1. Checks:
    - both people are enrolled in this program
    - the first is a walk-in (`enrolment_source = walk_in`) that is not already linked
@@ -110,6 +114,7 @@ Flagged walk-ins (`needs_review = TRUE`) are listed on the program's Participant
    - latest `join_code_used_at`
 
    Then delete the walk-in's row. Otherwise, move the row.
+
 5. **Join tokens**: point the walk-in's `join_tokens.program_participant_id` at the registered enrolment, so their phone carries on as the registered person. Copy over the latest `join_code_used_at`.
 6. **Walk-in enrolment**: set `linked_into_id` (the registered enrolment), `linked_at`, `linked_by` and `token_revoked_at`. Clear `needs_review` and `review_reason`. Keep the walk-in's `participants` row; it may be enrolled in other programs.
 7. Bump `sessions.version` for the program's sessions, so open screens refresh.
@@ -122,13 +127,13 @@ Reference: `src/mock/handlers/walkins.ts`, tests in `src/mock/identity.test.ts`.
 
 ## 4. Session status checks
 
-| Status / time | Participant reads state | Participant answers |
-|---|---|---|
-| `draft` | `SESSION_NOT_LIVE` (the phone shows a waiting page and keeps polling) | `SESSION_NOT_LIVE` |
-| `live`, before `opens_at` | state with `is_open = false` | `SESSION_NOT_OPEN_YET` |
-| `live`, inside the window | normal | allowed (see §5) |
-| `live`, after `closes_at` | state with `is_open = false` | `SESSION_CLOSED` |
-| `closed` | state with `status = closed` (the phone shows the thank-you page and score) | `SESSION_CLOSED` |
+| Status / time             | Participant reads state                                                     | Participant answers    |
+| ------------------------- | --------------------------------------------------------------------------- | ---------------------- |
+| `draft`                   | `SESSION_NOT_LIVE` (the phone shows a waiting page and keeps polling)       | `SESSION_NOT_LIVE`     |
+| `live`, before `opens_at` | state with `is_open = false`                                                | `SESSION_NOT_OPEN_YET` |
+| `live`, inside the window | normal                                                                      | allowed (see §5)       |
+| `live`, after `closes_at` | state with `is_open = false`                                                | `SESSION_CLOSED`       |
+| `closed`                  | state with `status = closed` (the phone shows the thank-you page and score) | `SESSION_CLOSED`       |
 
 - **Start** (`draft → live`): set `started_at`. For presenter pace, set `current_slide_id` to the first slide.
 - **End** (`live → closed`): set `ended_at`. Any running quiz timer ends.
@@ -191,22 +196,22 @@ Reference: `src/mock/handlers/walkins.ts`, tests in `src/mock/identity.test.ts`.
 
   **Worked examples**: your code must give exactly these points:
 
-  | Time limit | Response time | Correct | Speed bonus | Points on | Exact value | Points | Note |
-  |---|---|---|---|---|---|---|---|
-  | 20 s | 0 ms | yes | on | on | 1000 | **1000** | instant answer |
-  | 20 s | 20 ms | yes | on | on | 999.5 | **1000** | .5 rounds up |
-  | 20 s | 5000 ms | yes | on | on | 875 | **875** | |
-  | 20 s | 10000 ms | yes | on | on | 750 | **750** | |
-  | 20 s | 13340 ms | yes | on | on | 666.5 | **667** | .5 rounds up (Python `round()` gives 666) |
-  | 20 s | 13360 ms | yes | on | on | 666 | **666** | |
-  | 20 s | 20000 ms | yes | on | on | 500 | **500** | at the limit |
-  | 20 s | 20900 ms | yes | on | on | 500 | **500** | inside the 1 s grace (t counts as 20000) |
-  | 20 s | 21001 ms | yes | on | on | | **0** | late: rejected with `QUIZ_TIME_UP` |
-  | 5 s | 1285 ms | yes | on | on | 871.5 | **872** | .5 rounds up (floating-point trap) |
-  | 30 s | 29970 ms | yes | on | on | 500.5 | **501** | .5 rounds up |
-  | 20 s | 4000 ms | no | on | on | | **0** | wrong answer |
-  | 20 s | 19000 ms | yes | off | on | | **1000** | speed bonus off: flat 1000 |
-  | 20 s | 4000 ms | yes | on | off | | **0** | points off (correctness still stored) |
+  | Time limit | Response time | Correct | Speed bonus | Points on | Exact value | Points   | Note                                      |
+  | ---------- | ------------- | ------- | ----------- | --------- | ----------- | -------- | ----------------------------------------- |
+  | 20 s       | 0 ms          | yes     | on          | on        | 1000        | **1000** | instant answer                            |
+  | 20 s       | 20 ms         | yes     | on          | on        | 999.5       | **1000** | .5 rounds up                              |
+  | 20 s       | 5000 ms       | yes     | on          | on        | 875         | **875**  |                                           |
+  | 20 s       | 10000 ms      | yes     | on          | on        | 750         | **750**  |                                           |
+  | 20 s       | 13340 ms      | yes     | on          | on        | 666.5       | **667**  | .5 rounds up (Python `round()` gives 666) |
+  | 20 s       | 13360 ms      | yes     | on          | on        | 666         | **666**  |                                           |
+  | 20 s       | 20000 ms      | yes     | on          | on        | 500         | **500**  | at the limit                              |
+  | 20 s       | 20900 ms      | yes     | on          | on        | 500         | **500**  | inside the 1 s grace (t counts as 20000)  |
+  | 20 s       | 21001 ms      | yes     | on          | on        |             | **0**    | late: rejected with `QUIZ_TIME_UP`        |
+  | 5 s        | 1285 ms       | yes     | on          | on        | 871.5       | **872**  | .5 rounds up (floating-point trap)        |
+  | 30 s       | 29970 ms      | yes     | on          | on        | 500.5       | **501**  | .5 rounds up                              |
+  | 20 s       | 4000 ms       | no      | on          | on        |             | **0**    | wrong answer                              |
+  | 20 s       | 19000 ms      | yes     | off         | on        |             | **1000** | speed bonus off: flat 1000                |
+  | 20 s       | 4000 ms       | yes     | on          | off       |             | **0**    | points off (correctness still stored)     |
 
 - **Do not reveal correctness early**:
   - The submit response never says whether the answer was right.
@@ -222,14 +227,14 @@ Reference: `src/mock/handlers/walkins.ts`, tests in `src/mock/identity.test.ts`.
 
 ## 7. Who can see names
 
-| Place | Names? |
-|---|---|
+| Place                                                                                | Names?                                                                                                                                                             |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Projector and live results (`/sessions/{id}/live` `results`, `/slides/{id}/results`) | **No**. Exceptions: leaderboard display names (first name + initial); open ended and Q&A `author_name` only when the slide setting `show_names_on_projector` is on |
-| Presenter laptop: `/slides/{id}/responders` | Yes (full names of who has and hasn't answered). Never shown on the projector |
-| Phones (`participant-state`) | Only their own data. Combined results without names. Leaderboard display names |
-| Admin reports (`/sessions/{id}/report`, `/programs/{id}/report`) | Full identity: name, mobile, company, department, designation, employee code |
-| Trainer report and trainer view (phase 5) | **Never** participant names. Combined scores only |
-| Company report | Names only with `?include_names=true` |
+| Presenter laptop: `/slides/{id}/responders`                                          | Yes (full names of who has and hasn't answered). Never shown on the projector                                                                                      |
+| Phones (`participant-state`)                                                         | Only their own data. Combined results without names. Leaderboard display names                                                                                     |
+| Admin reports (`/sessions/{id}/report`, `/programs/{id}/report`)                     | Full identity: name, mobile, company, department, designation, employee code                                                                                       |
+| Trainer report and trainer view (phase 5)                                            | **Never** participant names. Combined scores only                                                                                                                  |
+| Company report                                                                       | Names only with `?include_names=true`                                                                                                                              |
 
 Speaker notes and correct answers are admin-only (`GET /decks/{id}`, `/live`).
 
@@ -245,24 +250,27 @@ Speaker notes and correct answers are admin-only (`GET /decks/{id}`, `/live`).
 ## 9. Registration portal sync
 
 See [REGISTRATION-PORTAL-INTEGRATION.md](REGISTRATION-PORTAL-INTEGRATION.md). In short:
-- It is an upsert. Rows are matched in this order:
-  1. `registration_id` within the program
-  2. `person_id`
-  3. the cleaned mobile number **and** the name (§1 name comparison): an exact match, or the only first-name match among people with that number
 
-  A row whose number belongs to someone with a different name becomes a **new person**. Shared office numbers must never merge two people.
+- It is an upsert. Rows are matched in this order:
+  1. `external_participant_id` (the portal's per-person id, when sent): the same person, also across programs
+  2. otherwise, the same name (exact, after the §1 normalisation) **and** the same cleaned mobile number already enrolled in **this program**: the same person listed again, so a second push or a re-imported list never creates duplicates
+  3. otherwise a **new person**
+
+  A mobile number on its own never matches anyone, and `registration_id` is only a group label stored on the enrolment (one registration can include several people). Shared office numbers must never merge two people. The same endpoint serves "Add participant" and the Excel/CSV import in the admin screens, where `registration_id` and `external_participant_id` are usually empty.
+
 - Bad rows go in `errors` and do not fail the whole request.
 - `remove_missing` revokes the links of registered (not walk-in) enrolments that are not in the list.
 
 ## 10. Rate limits (suggested)
 
-| Endpoint | Limit |
-|---|---|
-| `POST /auth/login` | 10 per minute per IP |
-| `POST /join` | 10 per minute per IP, and 5 per join code + mobile per 15 minutes |
-| Participant endpoints | 120 per minute per token (polling every 1.5 s is 40 per minute) |
-| `POST /sessions/{id}/responses` | 30 per minute per token |
-| `POST /sessions/{id}/qna` | `max_questions_per_participant` per slide (`QNA_LIMIT_REACHED`), plus 10 per minute |
+| Endpoint                                                             | Limit                                                                                                                                                 |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /auth/login`                                                   | 10 per minute per IP                                                                                                                                  |
+| `POST /join`                                                         | **Failed attempts only**: 5 per join code + mobile per 15 minutes, 30 per IP per 15 minutes; plus 300 successful joins per IP per 10 minutes (see §3) |
+| `POST /api/devteam/*` (this app's forwarder to the Development Team) | 30 failed (400 or 403) per IP per 15 minutes, plus 1200 calls per IP per minute                                                                       |
+| Participant endpoints                                                | 120 per minute per token (polling every 1.5 s is 40 per minute)                                                                                       |
+| `POST /sessions/{id}/responses`                                      | 30 per minute per token                                                                                                                               |
+| `POST /sessions/{id}/qna`                                            | `max_questions_per_participant` per slide (`QNA_LIMIT_REACHED`), plus 10 per minute                                                                   |
 
 ## 11. Timestamps and clocks
 
@@ -274,16 +282,16 @@ See [REGISTRATION-PORTAL-INTEGRATION.md](REGISTRATION-PORTAL-INTEGRATION.md). In
   1. **Session time zone**: run `SET time_zone = '+00:00'` when the connection opens. This makes `CURRENT_TIMESTAMP(3)` and `NOW(3)` UTC.
   2. **Driver conversion**: tell the driver that `DATETIME` values are UTC, so it neither shifts values it writes from your language's date objects nor shifts values it reads.
 
-  | Stack | Setting |
-  |---|---|
-  | Node.js, `mysql2` | `createPool({ ..., timezone: 'Z', dateStrings: false })` **and** `pool.on('connection', (c) => c.query("SET time_zone = '+00:00'"))` |
-  | Node.js, Prisma | Prisma reads and writes `DateTime` as UTC. Also set the server default (below), because Prisma has no per-connection hook for `CURRENT_TIMESTAMP` defaults |
-  | PHP, PDO | `new PDO($dsn, $u, $p, [PDO::MYSQL_ATTR_INIT_COMMAND => "SET NAMES utf8mb4, time_zone = '+00:00'"])` (PHP 8.4+: `Pdo\Mysql::ATTR_INIT_COMMAND`); keep PHP's own time zone at UTC: `date_default_timezone_set('UTC')` |
-  | PHP, Laravel | `config/database.php` → `mysql` → `'timezone' => '+00:00'`, and `config/app.php` → `'timezone' => 'UTC'` |
-  | Python, PyMySQL / mysqlclient | `connect(..., init_command="SET time_zone = '+00:00'")`; use timezone-aware UTC datetimes in your code |
-  | Python, SQLAlchemy | `create_engine(url, connect_args={"init_command": "SET time_zone = '+00:00'"})` |
-  | Java, Connector/J 8+ | JDBC URL `...?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true` |
-  | Go, go-sql-driver/mysql | DSN `...?parseTime=true&loc=UTC&time_zone=%27%2B00%3A00%27` |
+  | Stack                         | Setting                                                                                                                                                                                                              |
+  | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | Node.js, `mysql2`             | `createPool({ ..., timezone: 'Z', dateStrings: false })` **and** `pool.on('connection', (c) => c.query("SET time_zone = '+00:00'"))`                                                                                 |
+  | Node.js, Prisma               | Prisma reads and writes `DateTime` as UTC. Also set the server default (below), because Prisma has no per-connection hook for `CURRENT_TIMESTAMP` defaults                                                           |
+  | PHP, PDO                      | `new PDO($dsn, $u, $p, [PDO::MYSQL_ATTR_INIT_COMMAND => "SET NAMES utf8mb4, time_zone = '+00:00'"])` (PHP 8.4+: `Pdo\Mysql::ATTR_INIT_COMMAND`); keep PHP's own time zone at UTC: `date_default_timezone_set('UTC')` |
+  | PHP, Laravel                  | `config/database.php` → `mysql` → `'timezone' => '+00:00'`, and `config/app.php` → `'timezone' => 'UTC'`                                                                                                             |
+  | Python, PyMySQL / mysqlclient | `connect(..., init_command="SET time_zone = '+00:00'")`; use timezone-aware UTC datetimes in your code                                                                                                               |
+  | Python, SQLAlchemy            | `create_engine(url, connect_args={"init_command": "SET time_zone = '+00:00'"})`                                                                                                                                      |
+  | Java, Connector/J 8+          | JDBC URL `...?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true`                                                                                                                                          |
+  | Go, go-sql-driver/mysql       | DSN `...?parseTime=true&loc=UTC&time_zone=%27%2B00%3A00%27`                                                                                                                                                          |
 
   **Also set the server default** as a safety net for tools and scripts, in `my.cnf` under `[mysqld]`: `default-time-zone = '+00:00'`. This alone is **not** enough, because a client can still change its session time zone.
 
@@ -295,11 +303,13 @@ See [REGISTRATION-PORTAL-INTEGRATION.md](REGISTRATION-PORTAL-INTEGRATION.md). In
   ```
 
   Convert to IST only when displaying (the frontend already does this).
+
 - Return booleans as JSON `true`/`false`, not MySQL's `1`/`0`, and JSON columns as objects, not strings.
 
 ## 12. Audit log
 
 Write `audit_log` for:
+
 - resets, deletes and link regenerations
 - session start, end and reopen
 - moderation decisions
@@ -308,3 +318,30 @@ Write `audit_log` for:
 - participant sync
 
 Include enough in `details` to understand later what happened (counts, names entered, before/after values).
+
+## 13. Emailed feedback (Development Team integration)
+
+Full description: [DEVTEAM-INTEGRATION.md](DEVTEAM-INTEGRATION.md). What this backend must do:
+
+- **Publish** (`PUT /programs/{id}/event-feedback`): the program's `external_program_id` must be digits only (it is the MCCIA `event_id`), otherwise `VALIDATION_ERROR`. One form per event id: if another program already has a form for it, `CONFLICT`.
+- **Numbering**: give every answerable question a whole number starting at 1, in form order. A rating slide gets one number per statement. Quiz, Q&A and content slides are not in the form.
+- **Publishing again keeps numbers.** A question that is still in the template (same `screen_id`, a rating statement by its option id) keeps its number. New questions get `highest_question_id + 1`. **A number is never reused**: keep `highest_question_id` on the form row and raise it, never lower it.
+- `GET /event-feedback/{event_id}/form` is public (the page calls it after the Development Team's API accepted the link). It must carry **only** what phones may see: no `is_correct`, no accepted answers, no speaker notes (it uses the same phone-safe slide as `participant-state`).
+- Reference: `src/mock/eventForm.ts`, `src/mock/handlers/eventFeedback.ts`, tests in `src/mock/devteam.test.ts`.
+
+## 14. Trainer read-only link
+
+- `POST /trainers/{id}/view-link` makes a token (32 random bytes, base64url), stores **only its sha256**, sets `expires_at` to 90 days from now, and sets `revoked_at` on every earlier token of that trainer (one live link per trainer). The URL `{app}/t/{token}` is returned **once**. Write `audit_log` (`trainer.view_link`).
+- `GET /trainer-view/report` reads the token from the `X-Trainer-Token` header (**never a query string**, never in logs). Unknown → `TOKEN_INVALID`, revoked → `TOKEN_REVOKED`, past `expires_at` → `TOKEN_EXPIRED`. It returns the **trainer report for that token's trainer only**: combined scores, **never a participant name**.
+- It is not a login: no session, no other endpoint accepts this token.
+- Reference: `src/mock/handlers/reports.ts`, tests in `src/mock/reports.test.ts`.
+
+## 15. Reports
+
+The shapes are in [API-CONTRACT.md](API-CONTRACT.md) (`SessionReport`, `ProgramReport`, `TrainerReport`, `CompanyReport`). Rules the mock follows and tests (`src/mock/reports.test.ts`):
+
+- **Session report**: one row per enrolled person (registered and walk-ins, not revoked, not linked into someone else), plus anyone who took part. Each row holds that person's own answers. `display` is the answer as one readable line (`src/lib/rules/answerText.ts`). `non_responders` = enrolled people with no response on any slide. `join_code_used` flags anyone who got in with the join code. Quiz sessions add `total_points`, `rank` and the `leaderboard`.
+- **Response rate** is a fraction from 0 to 1, rounded to 3 decimals.
+- **Program report**: feedback statements are grouped by label across the program's sessions; `overall_score` averages the `trainer_rating` rating slides; `nps` = % promoters (9 to 10) minus % detractors (0 to 6) on the slide marked `nps`; quiz totals add points across all quiz sessions and rank with competition ranking.
+- **Trainer report**: never contains participant names. **Company report**: names only with `?include_names=true`.
+- Excel and CSV exports are made in the browser from the same tables the screens show (`src/lib/export/`), so they always match.

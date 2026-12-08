@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { trainersApi } from "@/lib/api";
@@ -54,7 +55,7 @@ export function TrainersPage() {
     <>
       <PageHeader
         title="Trainers"
-        description="External trainers. The rating is the average of all 'Rate the session' answers across their programs."
+        description="External trainers. The rating is the average of all the session rating answers across their programs."
         actions={canEdit && <Button onClick={() => setEditing("new")}>New trainer</Button>}
       />
       <Card>
@@ -125,6 +126,13 @@ export function TrainersPage() {
                   </Td>
                   {canEdit && (
                     <Td className="text-right whitespace-nowrap">
+                      <Link
+                        href={`/admin/trainers/${t.id}/report`}
+                        aria-label={`Report for ${t.name}`}
+                        className="inline-flex h-8 items-center rounded-md px-3 text-sm font-medium text-navy-800 hover:bg-navy-50"
+                      >
+                        Report
+                      </Link>
                       <Button size="sm" variant="ghost" onClick={() => setEditing(t)} aria-label={`Edit ${t.name}`}>
                         Edit
                       </Button>

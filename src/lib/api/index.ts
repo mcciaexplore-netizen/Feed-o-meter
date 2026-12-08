@@ -47,6 +47,9 @@ export const programsApi = {
   linkWalkin: (id: string, participantId: string, registeredParticipantId: string) =>
     call("linkWalkin", { params: { id, participantId }, body: { registered_participant_id: registeredParticipantId } }),
   markReviewed: (id: string, participantId: string) => call("markReviewed", { params: { id, participantId } }),
+  /** Add or update people (the same endpoint the registration portal uses). Used by "Add participant" and the Excel/CSV import. */
+  syncParticipants: (id: string, body: B<"syncProgramParticipants">) =>
+    call("syncProgramParticipants", { params: { id }, body }),
   sessions: (id: string) => call("listProgramSessions", { params: { id } }),
   createSession: (id: string, body: B<"createSession">) => call("createSession", { params: { id }, body }),
 };
@@ -75,6 +78,29 @@ export const mediaApi = {
     form.append("file", file);
     return call("uploadMedia", { body: form as unknown as B<"uploadMedia"> });
   },
+};
+
+export const eventFeedbackApi = {
+  /** The questions of an event's feedback form (public). Call it after the Development Team API accepted the link. */
+  form: (eventId: number, signal?: AbortSignal) =>
+    call("eventFeedbackForm", { params: { eventId: String(eventId) }, signal }),
+  /** Admin: the form published for a program's event. */
+  get: (programId: string) => call("getEventFeedback", { params: { id: programId } }),
+  /** Admin: publish (or update) the form from a template. */
+  publish: (programId: string, templateDeckId: string) =>
+    call("publishEventFeedback", { params: { id: programId }, body: { template_deck_id: templateDeckId } }),
+};
+
+export const reportsApi = {
+  session: (id: string) => call("sessionReport", { params: { id } }),
+  program: (id: string) => call("programReport", { params: { id } }),
+  trainer: (id: string) => call("trainerReport", { params: { id } }),
+  company: (id: string, includeNames = false) =>
+    call("companyReport", { params: { id }, query: includeNames ? { include_names: "true" } : undefined }),
+  /** Make (or replace) the trainer's read-only link. */
+  trainerViewLink: (id: string) => call("createTrainerViewLink", { params: { id } }),
+  /** What the trainer sees when they open their link. */
+  trainerView: (token: string, signal?: AbortSignal) => call("trainerViewReport", { trainerToken: token, signal }),
 };
 
 export const teamApi = {
@@ -108,6 +134,12 @@ export const participantApi = {
   submit: (sessionId: string, body: B<"submitResponse">) => call("submitResponse", { params: { id: sessionId }, body }),
   ask: (sessionId: string, body: B<"createQna">) => call("createQna", { params: { id: sessionId }, body }),
   upvote: (questionId: string) => call("upvoteQna", { params: { id: questionId } }),
+  /** Self-paced: remember the slide the person is on, so reopening the link resumes there. */
+  saveProgress: (sessionId: string, lastSlideId: string) =>
+    call("saveProgress", { params: { id: sessionId }, body: { last_slide_id: lastSlideId } }),
+  /** Self-paced: "Submit feedback". The server checks that every required slide has an answer. */
+  complete: (sessionId: string) => call("completeSession", { params: { id: sessionId }, body: {} }),
+  myScore: (sessionId: string) => call("myScore", { params: { id: sessionId } }),
 };
 
 export { ApiError, isApiError } from "./errors";

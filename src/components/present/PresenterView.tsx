@@ -9,6 +9,7 @@ import type { LiveState, SlideResults } from "@/lib/schemas";
 import { getSettings, isInteractiveType } from "@/lib/schemas";
 import { SLIDE_TYPE_LABELS } from "@/lib/slides/defaults";
 import { announceChange } from "@/lib/realtime/localSync";
+import { useCountdown } from "@/lib/realtime/useCountdown";
 import { useRealtime } from "@/lib/realtime/useRealtime";
 import { cn } from "@/lib/cn";
 import { formatTime } from "@/lib/format";
@@ -20,7 +21,7 @@ import { useToast } from "@/components/ui/Toast";
 import { SlideView } from "@/components/slides/SlideView";
 import { errorMessage } from "@/components/admin/common";
 import { formatCode, useJoinUrl } from "./useJoinUrl";
-import { toggleFullscreen, usePresenterKeys, useSessionControl } from "./useSessionControl";
+import { quizClockOf, toggleFullscreen, usePresenterKeys, useSessionControl } from "./useSessionControl";
 
 export function PresenterView() {
   const { sessionId } = useParams<{ sessionId: string }>();
@@ -40,7 +41,7 @@ export function PresenterView() {
     results: ctl.toggleResults,
     lock: ctl.toggleLock,
     fullscreen: toggleFullscreen,
-    timer: () => toast("Quiz timers arrive in Phase 4", "info"),
+    timer: ctl.startQuiz,
   });
 
   const lifecycle = useMutation({
@@ -158,6 +159,7 @@ export function PresenterView() {
                     slide={slide}
                     theme={ctl.theme}
                     results={interactive || slide.type === "leaderboard" ? live.results : undefined}
+                    quiz={quizClockOf(live)}
                     joinCode={formatCode(s.join_code)}
                     joinUrl={join.display}
                     className="rounded-lg shadow-(--shadow-card)"
@@ -190,6 +192,7 @@ export function PresenterView() {
                   </span>
                   {interactive && st && (
                     <>
+                      {st.quiz_status && <QuizTimerControls live={live} ctl={ctl} />}
                       <Button variant="secondary" onClick={ctl.toggleResults} aria-keyshortcuts="H">
                         {st.results_visible ? "Hide results (H)" : "Show results (H)"}
                       </Button>
@@ -197,14 +200,14 @@ export function PresenterView() {
                         {st.voting_locked ? "Open voting (L)" : "Lock voting (L)"}
                       </Button>
                       <Button variant="ghost" className="text-danger-700" onClick={() => setConfirm("reset")}>
-                        Reset results
+                        {st.quiz_status ? "Reset question" : "Reset results"}
                       </Button>
                     </>
                   )}
                   <label className="ml-auto flex items-center gap-2 text-sm text-ink-700">
                     <input
                       type="checkbox"
-                      className="accent-green-700"
+                      className="accent-brand-500"
                       checked={s.show_join_strip}
                       onChange={(e) => strip.mutate(e.target.checked)}
                     />
@@ -247,7 +250,7 @@ export function PresenterView() {
               </p>
             </Card>
             <p className="text-xs text-ink-500">
-              Keys: → / ← next and back · H show or hide results · L lock voting · F full screen
+              Keys: → / ← next and back · T start quiz timer · H show or hide results · L lock voting · F full screen
             </p>
           </aside>
         </div>
@@ -297,6 +300,32 @@ export function PresenterView() {
   );
 }
 
+/** Start the countdown on a quiz question, watch it, or stop it early. */
+function QuizTimerControls({ live, ctl }: { live: LiveState; ctl: ReturnType<typeof useSessionControl> }) {
+  const st = live.slide_state!;
+  const left = useCountdown(st.quiz_status === "running" ? st.quiz_ends_at : null);
+  if (st.quiz_status === "not_started")
+    return (
+      <Button onClick={ctl.startQuiz} disabled={ctl.busy} aria-keyshortcuts="T">
+        ▶ Start timer (T)
+      </Button>
+    );
+  if (st.quiz_status === "running")
+    return (
+      <>
+        <span className="rounded-full bg-green-50 px-3 py-1.5 text-sm font-semibold text-green-800 tabular-nums">
+          ⏱ {Math.ceil(left)}s left
+        </span>
+        <Button variant="secondary" onClick={ctl.endQuiz} disabled={ctl.busy}>
+          End timer now
+        </Button>
+      </>
+    );
+  return (
+    <span className="rounded-full bg-navy-50 px-3 py-1.5 text-sm font-semibold text-navy-800">Time&apos;s up</span>
+  );
+}
+
 function Card({ title, children, className }: { title: string; children: React.ReactNode; className?: string }) {
   return (
     <section className={cn("rounded-xl bg-white p-4 shadow-(--shadow-card) ring-1 ring-ink-200/70", className)}>
@@ -315,7 +344,7 @@ function ResponseCount({ live }: { live: LiveState }) {
       </p>
       <div className="mt-2 h-2 overflow-hidden rounded-full bg-ink-100">
         <div
-          className="h-full rounded-full bg-green-600 transition-[width] duration-500"
+          className="h-full rounded-full bg-green-500 transition-[width] duration-500"
           style={{ width: `${pct}%` }}
         />
       </div>
@@ -536,7 +565,7 @@ function SlideStrip({
               aria-label={`Go to slide ${i + 1}: ${s.title || SLIDE_TYPE_LABELS[s.type]}`}
               className={cn(
                 "block w-full overflow-hidden rounded-md ring-2",
-                s.id === currentId ? "ring-green-600" : "ring-transparent hover:ring-ink-300",
+                s.id === currentId ? "ring-brand-500" : "ring-transparent hover:ring-ink-300",
               )}
             >
               <div className="pointer-events-none">

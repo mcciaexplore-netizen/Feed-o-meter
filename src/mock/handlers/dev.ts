@@ -1,5 +1,6 @@
 /** Mock-only developer endpoints, used by the /dev page. Not part of the API contract. */
 import { clearRateLimits, lanAddresses, publicBaseUrl } from "../http";
+import { DEMO_LINKS } from "../devteam";
 import { SEED_ADMIN, SEED_PRESENTER } from "../seed";
 import { db, resetStore } from "../store";
 
@@ -17,6 +18,8 @@ export interface DevInfo {
   }[];
   invalid_link: string;
   portal_api_key: string;
+  /** Test links for the emailed feedback flow (the Development Team API stand-in). */
+  feedback_links: { label: string; scenario: string; event_id: number; participant_id: number; url: string }[];
 }
 
 export const devHandlers: Record<string, (req: Request) => unknown> = {
@@ -55,6 +58,13 @@ export const devHandlers: Record<string, (req: Request) => unknown> = {
       })),
       invalid_link: `${base}/p/this-link-is-not-valid`,
       portal_api_key: process.env.MOCK_PORTAL_API_KEY || "dev-portal-key",
+      feedback_links: DEMO_LINKS.map((l) => ({
+        label: l.label,
+        scenario: l.scenario,
+        event_id: l.event_id,
+        participant_id: l.participant_id,
+        url: `${base}/${l.event_id}/${l.participant_id}?token=${l.token}`,
+      })),
     };
   },
   "POST /_dev/reset": () => {

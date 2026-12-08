@@ -1,6 +1,4 @@
-import fs from "node:fs";
 import os from "node:os";
-import path from "node:path";
 import type { NextConfig } from "next";
 
 /** LAN IPv4 addresses, so phones on the same Wi-Fi can use the dev server. */
@@ -12,9 +10,6 @@ function lanHosts(): string[] {
   return out;
 }
 
-/** Use the MCCIA logo when public/brand/mccia-logo.svg exists (restart the dev server after adding it). */
-const hasLogo = fs.existsSync(path.join(process.cwd(), "public", "brand", "mccia-logo.svg"));
-
 const nextConfig: NextConfig = {
   // `npm run preview:lan` builds into its own folder so it never mixes with dev or normal builds
   distDir: process.env.PULSE_DIST_DIR || ".next",
@@ -23,8 +18,19 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: lanHosts(),
   // keep the dev badge away from the admin sidebar's Sign out button
   devIndicators: { position: "bottom-right" },
-  env: {
-    NEXT_PUBLIC_HAS_LOGO: hasLogo ? "true" : "",
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          // personal links carry a secret in the address: never pass it on to another site
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
+        ],
+      },
+    ];
   },
   turbopack: {
     // pin the project root (a package-lock.json higher up the folder tree would otherwise confuse it)

@@ -106,7 +106,7 @@ export const Trainer = named(
     program_count: z.number().int(),
     average_rating: z.number().nullable().meta({
       description:
-        "Computed: average of all 'Rate the session' scales answers across the trainer's programs (1 to 5). Null if no feedback yet.",
+        "Computed: average of all trainer-rating scales answers across the trainer's programs (1 to 5). Null if no feedback yet.",
     }),
   }),
 );
@@ -197,10 +197,10 @@ export const Participant = named(
   "Participant",
   z.object({
     id: Id,
-    external_registration_id: z
-      .string()
-      .nullable()
-      .meta({ description: "Person-level id from the registration portal, if the portal has one. Null for walk-ins." }),
+    external_participant_id: z.string().nullable().meta({
+      description:
+        "The registration portal's id for this person, if it has one (to be confirmed with the portal team). Used by the sync to recognise the same person again. Null for walk-ins and people added by hand.",
+    }),
     full_name: z.string(),
     mobile: CleanMobile,
     email: z.email().nullable(),
@@ -220,10 +220,10 @@ export const ProgramParticipant = named(
     id: Id.meta({ description: "program_participants.id (the enrolment)" }),
     program_id: Id,
     participant: Participant,
-    external_registration_id: z
-      .string()
-      .nullable()
-      .meta({ description: "Registration-level id from the portal (one per person per program)" }),
+    external_registration_id: z.string().nullable().meta({
+      description:
+        "The portal's registration_id. One registration can include several participants, so it is a group label: it is NOT unique and is never used to recognise a person. Shown in reports.",
+    }),
     enrolment_source: ParticipantSource,
     link_url: z.string().meta({ description: "Personalised link: {APP_BASE_URL}/p/{access_token}" }),
     link_status: LinkStatus,
@@ -254,13 +254,13 @@ export const ProgramParticipantList = named(
 export const ParticipantSyncItem = named(
   "ParticipantSyncItem",
   z.object({
-    registration_id: z
-      .string()
-      .min(1)
-      .max(100)
-      .meta({ description: "The portal's registration_id. Stored in program_participants.external_registration_id." }),
-    person_id: z.string().max(100).nullable().optional().meta({
-      description: "Optional person-level id, if the portal has one. Stored in participants.external_registration_id.",
+    registration_id: z.string().max(100).nullable().optional().meta({
+      description:
+        "The portal's registration_id: a group label, shared by everyone in one registration. Not unique, never used to match a person. Stored in program_participants.external_registration_id. Leave out for people added by hand.",
+    }),
+    external_participant_id: z.string().max(100).nullable().optional().meta({
+      description:
+        "The portal's id for this one person, if it has one (to be confirmed with the portal team). The sync uses it to recognise the same person on the next push. Stored in participants.external_participant_id.",
     }),
     full_name: z.string().trim().min(1).max(160),
     mobile: z

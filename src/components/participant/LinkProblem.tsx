@@ -19,7 +19,7 @@ export function LinkProblem({ code }: { code: string }) {
         action={
           <Link
             href="/join"
-            className="inline-flex h-13 w-full items-center justify-center rounded-xl bg-green-700 px-6 text-lg font-semibold text-white"
+            className="inline-flex h-13 w-full items-center justify-center rounded-xl bg-brand-500 px-6 text-lg font-semibold text-white"
           >
             {t("link.useCode")}
           </Link>

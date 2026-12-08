@@ -39,7 +39,7 @@ export function DeckEditor() {
   if (deck.isError)
     return (
       <div className="space-y-4">
-        <Link href="/admin/templates" className="text-sm text-green-700 hover:underline">
+        <Link href="/admin/templates" className="text-sm text-brand-600 hover:underline">
           ← Templates
         </Link>
         <ErrorNotice
@@ -97,7 +97,7 @@ function EditorInner({ deck, session }: { deck: DeckWithSlides; session: Session
   return (
     <div className="flex min-h-screen flex-1 flex-col">
       <header className="flex flex-wrap items-center gap-3 border-b border-ink-200 bg-white px-4 py-3 md:px-6">
-        <Link href={back.href} className="text-sm text-green-700 hover:underline">
+        <Link href={back.href} className="text-sm text-brand-600 hover:underline">
           ← {back.label}
         </Link>
         <input
@@ -105,7 +105,7 @@ function EditorInner({ deck, session }: { deck: DeckWithSlides; session: Session
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           onBlur={() => title.trim() && title !== deck.title && saveDeck.mutate({ title: title.trim() })}
-          className="min-w-48 flex-1 rounded-md px-2 py-1 font-heading text-lg font-semibold text-navy-900 hover:bg-ink-50 focus:bg-white focus:ring-2 focus:ring-green-600 focus:outline-none"
+          className="min-w-48 flex-1 rounded-md px-2 py-1 font-heading text-lg font-semibold text-navy-900 hover:bg-ink-50 focus:bg-white focus:ring-2 focus:ring-brand-500 focus:outline-none"
         />
         {deck.is_template ? (
           <Badge tone="green">Template</Badge>

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { companiesApi } from "@/lib/api";
@@ -116,6 +117,13 @@ export function CompaniesPage() {
                   <Td className="text-right tabular-nums">{c.program_count}</Td>
                   {canEdit && (
                     <Td className="text-right whitespace-nowrap">
+                      <Link
+                        href={`/admin/companies/${c.id}/report`}
+                        aria-label={`Report for ${c.name}`}
+                        className="inline-flex h-8 items-center rounded-md px-3 text-sm font-medium text-navy-800 hover:bg-navy-50"
+                      >
+                        Report
+                      </Link>
                       <Button size="sm" variant="ghost" onClick={() => setEditing(c)} aria-label={`Edit ${c.name}`}>
                         Edit
                       </Button>

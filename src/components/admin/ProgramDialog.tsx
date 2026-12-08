@@ -157,11 +157,11 @@ export function ProgramDialog({
               ))}
             </SelectField>
             <TextField
-              label="Portal program ID"
+              label="MCCIA event ID"
               value={form.external_program_id}
               onChange={set("external_program_id")}
               error={errs.external_program_id}
-              hint="From the registration portal"
+              hint="Digits only, for example 2868. It is the event ID in the emailed feedback links."
             />
           </div>
 

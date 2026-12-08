@@ -18,7 +18,13 @@
     "check": "npm run typecheck && npm run lint && npm run test && npm run build",
     "smoke": "tsx scripts/smoke-mock.ts",
     "simulate": "tsx scripts/simulate-participants.ts",
-    "preview:lan": "node scripts/preview-lan.mjs"
+    "preview:lan": "node scripts/preview-lan.mjs",
+    "e2e": "playwright test",
+    "e2e:report": "playwright show-report",
+    "app:start": "node scripts/start-production.mjs",
+    "app:setup": "tsx scripts/setup-production.ts",
+    "app:admin-password": "tsx scripts/admin-password.ts",
+    "smoke:production": "tsx scripts/smoke-production.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -53,6 +59,6 @@
     "yaml": "^2.9.1"
   },
   "engines": {
-    "node": ">=20.9"
+    "node": ">=22.13"
   }
 }
