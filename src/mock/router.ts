@@ -64,6 +64,13 @@ export const handleMock = (req: Request, path: string) => handleApi(req, path, "
 export const handleV1 = (req: Request, path: string) => handleApi(req, path, "v1");
 
 async function handleApi(req: Request, path: string, surface: "mock" | "v1"): Promise<Response> {
+  // Vercel has no disk that lasts and runs many copies of the server, so the built-in database cannot live there.
+  // Say so plainly instead of failing in a confusing way (the app is then meant to talk to a separate backend).
+  if (process.env.VERCEL)
+    return errorResponse(
+      "NOT_FOUND",
+      "The built-in backend cannot run on Vercel. Set NEXT_PUBLIC_API_BASE_URL to the separate backend (docs/DEPLOY-VERCEL.md).",
+    );
   if (surface === "mock" && (!isMockEnabled() || isProduction()))
     return errorResponse("NOT_FOUND", "Mock API is off. Set NEXT_PUBLIC_USE_MOCK=true for local testing.");
   if (surface === "v1" && !isProduction())

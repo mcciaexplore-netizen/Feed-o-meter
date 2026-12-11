@@ -77,3 +77,10 @@ A participant taps their link `/p/{token}` and lands on the questions. There is 
 5. Only when the choice is really unclear (for example two feedback forms open at once) is the short list shown.
 
 While it hands the person on, a short "Opening your questions…" screen shows instead of the old list.
+
+## Ready for Vercel (screens on Vercel, separate backend)
+
+- New guide [DEPLOY-VERCEL.md](DEPLOY-VERCEL.md): what runs where, what must exist first (the separate backend with CORS), the settings, the checks and the fixes. The old README steps were replaced by a short pointer.
+- On Vercel the built-in backend now answers a clear 404 ("The built-in backend cannot run on Vercel. Set NEXT_PUBLIC_API_BASE_URL …") instead of trying to open a database. A missing backend address is therefore easy to see. Test: `src/mock/vercel.test.ts`.
+- `vercel.json` runs the server part in Mumbai (`bom1`).
+- Nothing was deployed: there is no separate backend address yet and the Vercel CLI on this PC is not signed in.

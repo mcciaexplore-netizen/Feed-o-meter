@@ -219,24 +219,7 @@ The built-in backend is already a real one (see [docs/RUNNING.md](docs/RUNNING.m
 
 ## Deploy (Vercel)
 
-1. Put the code in a **private** GitHub repository (the project has no remote yet). In GitHub Desktop: File → Add local repository → Publish repository → keep "Keep this code private" ticked.
-2. On vercel.com: **Add New → Project**, import the repository. The Next.js settings are detected automatically (Node 20 or newer).
-3. In **Project Settings → Environment Variables** add, for _Production_:
-
-   | Name                       | Value                                                       |
-   | -------------------------- | ----------------------------------------------------------- |
-   | `NEXT_PUBLIC_USE_MOCK`     | `false`                                                     |
-   | `NEXT_PUBLIC_API_BASE_URL` | the real backend, e.g. `https://api.example.org/v1`         |
-   | `NEXT_PUBLIC_REALTIME`     | `poll`                                                      |
-   | `NEXT_PUBLIC_APP_BASE_URL` | the app's public address, e.g. `https://pulse.mccia.org.in` |
-   | `DEVTEAM_API_BASE_URL`     | `https://mcciapune.com/api/feedback`                        |
-   | `DEVTEAM_APP_KEY`          | the shared secret, if one was agreed                        |
-
-4. **Deploy.** Then add the custom domain under **Settings → Domains** (HTTPS is automatic).
-5. Tell the backend developer the final address so she can allow it in CORS.
-6. After deploying, check: `/admin` signs in with a real account; a participant link opens; an emailed test link shows the form (ask the Development Team for a sample event and participant).
-
-The built-in backend does **not** run on Vercel (it keeps its database in one server's memory and one file, and Vercel has neither), so `NEXT_PUBLIC_USE_MOCK` must be `false` and a separate backend is needed there. To host the built-in one, use a Windows or Linux machine that stays on (see [docs/RUNNING.md](docs/RUNNING.md)). Vercel cannot hold WebSocket connections: keep `NEXT_PUBLIC_REALTIME=poll`, or run the WebSocket server with the backend and set `ws` (see [docs/REALTIME-EVENTS.md](docs/REALTIME-EVENTS.md)).
+The screens go on Vercel and talk to a **separate backend** (the built-in one cannot run there: it needs a disk that lasts). The full steps, the settings table, the checks and the fixes for common errors are in [docs/DEPLOY-VERCEL.md](docs/DEPLOY-VERCEL.md). In short: import the GitHub repository on vercel.com, set `NEXT_PUBLIC_USE_MOCK=false`, `NEXT_PUBLIC_API_BASE_URL` (the separate backend), `NEXT_PUBLIC_REALTIME=poll`, `NEXT_PUBLIC_APP_BASE_URL` and `DEVTEAM_API_BASE_URL`, then deploy. Without a backend address the app answers "The built-in backend cannot run on Vercel". To host the built-in backend instead, use a Windows or Linux machine that stays on (see [docs/RUNNING.md](docs/RUNNING.md)). Vercel cannot hold WebSocket connections: keep `NEXT_PUBLIC_REALTIME=poll`, or run the WebSocket server with the backend and set `ws` (see [docs/REALTIME-EVENTS.md](docs/REALTIME-EVENTS.md)).
 
 ## How the code is organised
 
