@@ -1,7 +1,5 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
-import { QRCodeSVG } from "qrcode.react";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { LiveState } from "@/lib/schemas";
@@ -10,21 +8,18 @@ import { useRealtime } from "@/lib/realtime/useRealtime";
 import { Logo } from "@/components/brand/Logo";
 import { SlideView } from "@/components/slides/SlideView";
 import { useToast } from "@/components/ui/Toast";
-import { formatCode, useJoinUrl } from "./useJoinUrl";
 import { quizClockOf, toggleFullscreen, usePresenterKeys, useSessionControl } from "./useSessionControl";
 
 /**
  * The projector window. Shows only combined results: no participant names (except leaderboard display names).
- * Keyboard: arrows/space = next/previous, H results, L lock, Q QR code, F full screen.
+ * Keyboard: arrows/space = next/previous, H results, L lock, F full screen.
  */
 export function ProjectorScreen() {
   const { sessionId } = useParams<{ sessionId: string }>();
   const { state: live, online, refresh } = useRealtime({ kind: "presenter", sessionId });
   const ctl = useSessionControl(sessionId, live, refresh);
   const toast = useToast();
-  const [qr, setQr] = useState(false);
   const [hint, setHint] = useState(true);
-  const join = useJoinUrl(live?.session.join_code);
 
   useEffect(() => {
     const t = setTimeout(() => setHint(false), 5000);
@@ -44,7 +39,6 @@ export function ProjectorScreen() {
     prev: ctl.prev,
     results: ctl.toggleResults,
     lock: ctl.toggleLock,
-    qr: () => setQr((v) => !v),
     fullscreen: toggleFullscreen,
     timer: ctl.startQuiz,
   });
@@ -54,32 +48,7 @@ export function ProjectorScreen() {
       className="flex h-dvh w-screen items-center justify-center overflow-hidden bg-black"
       onDoubleClick={toggleFullscreen}
     >
-      {!live ? (
-        <p className="text-navy-200">Connecting…</p>
-      ) : (
-        <Stage live={live} theme={ctl.theme} joinDisplay={join.display} joinQr={join.qr} />
-      )}
-      <AnimatePresence>
-        {qr && live && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-20 flex flex-col items-center justify-center gap-[3vh] bg-navy-950 text-white"
-            onClick={() => setQr(false)}
-          >
-            <div className="rounded-3xl bg-white p-[3vh]">
-              <QRCodeSVG value={join.qr} className="size-[55vh]" />
-            </div>
-            <p className="text-[3vh]">
-              Go to <strong className="text-green-300">{join.display}</strong> and enter
-            </p>
-            <p className="font-heading text-[12vh] leading-none font-extrabold tracking-wider">
-              {formatCode(live.session.join_code)}
-            </p>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {!live ? <p className="text-navy-200">Connecting…</p> : <Stage live={live} theme={ctl.theme} />}
       {!online && (
         <p className="fixed top-4 left-4 rounded-full bg-danger-600 px-3 py-1 text-sm text-white">
           Not connected, retrying…
@@ -88,23 +57,13 @@ export function ProjectorScreen() {
       <p
         className={`fixed bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-white/10 px-4 py-1.5 text-xs text-white/80 transition-opacity ${hint ? "opacity-100" : "opacity-0"}`}
       >
-        → / ← next and back · T start quiz timer · H results · L lock voting · Q QR code · F full screen
+        → / ← next and back · T start quiz timer · H results · L lock voting · F full screen
       </p>
     </main>
   );
 }
 
-function Stage({
-  live,
-  theme,
-  joinDisplay,
-  joinQr,
-}: {
-  live: LiveState;
-  theme: "light" | "navy";
-  joinDisplay: string;
-  joinQr: string;
-}) {
+function Stage({ live, theme }: { live: LiveState; theme: "light" | "navy" }) {
   const s = live.session;
   const slide = live.current_slide;
   const strip = s.show_join_strip && slide?.type !== "join_instructions";
@@ -116,15 +75,11 @@ function Stage({
         <p className="font-heading text-4xl font-bold">
           {s.status === "closed" ? "This session has ended. Thank you!" : s.title}
         </p>
-        <p className="text-xl text-navy-200">{s.status === "closed" ? "" : "Waiting to start. Join now:"}</p>
         {s.status !== "closed" && (
           <>
-            <div className="rounded-2xl bg-white p-4">
-              <QRCodeSVG value={joinQr} className="size-48" />
-            </div>
+            <p className="text-xl text-navy-200">Waiting to start.</p>
             <p className="text-2xl">
-              <strong className="text-green-300">{joinDisplay}</strong> · code{" "}
-              <strong className="font-heading text-4xl tracking-wider">{formatCode(s.join_code)}</strong>
+              Open your <strong className="text-green-300">personal link</strong> on your phone to take part.
             </p>
           </>
         )}
@@ -140,8 +95,7 @@ function Stage({
           className="flex h-[5cqw] items-center justify-between bg-(--slide-surface) px-[2.5cqw] text-[1.6cqw] text-(--slide-fg)"
         >
           <span>
-            Join at <strong className="text-(--slide-accent)">{joinDisplay}</strong> · code{" "}
-            <strong className="font-heading tracking-wider">{formatCode(s.join_code)}</strong>
+            Open your <strong className="text-(--slide-accent)">personal link</strong> on your phone to take part
           </span>
           <span className="tabular-nums">{live.joined_count} joined</span>
         </div>
@@ -153,8 +107,6 @@ function Stage({
           results={interactive || slide.type === "leaderboard" ? live.results : undefined}
           resultsHidden={!!live.slide_state && !live.slide_state.results_visible}
           quiz={quizClockOf(live)}
-          joinCode={formatCode(s.join_code)}
-          joinUrl={joinDisplay}
           label={slide.title}
         />
         {interactive && (

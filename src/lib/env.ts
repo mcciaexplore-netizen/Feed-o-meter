@@ -12,10 +12,8 @@ export const env = {
   /** WebSocket URL for the ws driver, e.g. wss://api.pulse.example.org/ws */
   wsUrl: process.env.NEXT_PUBLIC_WS_URL ?? "",
   pollIntervalMs: clamp(Number(process.env.NEXT_PUBLIC_POLL_INTERVAL_MS ?? 1500), 1000, 5000),
-  /** Public base URL of this app, used for join URL and QR codes. Falls back to window.location.origin. */
+  /** Public base URL of this app, used for personal links. Falls back to window.location.origin. */
   appBaseUrl: (process.env.NEXT_PUBLIC_APP_BASE_URL ?? "").replace(/\/$/, ""),
-  /** Short join URL shown on the projector, e.g. pulse.mccia.org.in/join */
-  joinDisplayUrl: process.env.NEXT_PUBLIC_JOIN_DISPLAY_URL ?? "",
   /**
    * How the feedback page reaches the Development Team APIs (docs/DEVTEAM-INTEGRATION.md):
    *  proxy  = this app's own server forwards the call (no CORS needed). Default.

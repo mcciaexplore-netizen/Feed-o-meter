@@ -77,7 +77,7 @@ The portal sends participants to the app and fetches their personal links. It mu
 | -------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `MCCIA_PORT`               | The port (default 3000)                                                                                      |
 | `PORTAL_API_KEY`           | The key the registration portal sends. Change it to switch the old key off                                   |
-| `NEXT_PUBLIC_APP_BASE_URL` | The public web address, used in personal links, join links and QR codes                                      |
+| `NEXT_PUBLIC_APP_BASE_URL` | The public web address, used in personal links                                                               |
 | `DEVTEAM_API_BASE_URL`     | The Development Team's address for emailed feedback links ([DEVTEAM-INTEGRATION.md](DEVTEAM-INTEGRATION.md)) |
 | `DEVTEAM_APP_KEY`          | A shared secret for those calls, if the two teams agree one                                                  |
 | `MCCIA_DATA_DIR`           | A different folder for the database and backups (default `data`)                                             |

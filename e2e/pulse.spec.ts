@@ -300,39 +300,63 @@ test("projector never shows participant names while people answer", async ({ bro
   await projector.ctx.close();
 });
 
-test("an invalid personal link shows the friendly page, and the join code finds the right person", async ({
+test("an invalid personal link shows a friendly page, and there is no page that asks for a code, mobile number and name", async ({
+  browser,
+}) => {
+  const bad = await phone(browser);
+  await bad.page.goto("/p/this-link-is-not-valid");
+  await expect(bad.page.getByText(/This link does not work/i)).toBeVisible();
+  // nothing to type and no way to "join with a code": the person must use their own link
+  await expect(bad.page.getByRole("link", { name: /Join with a code/i })).toHaveCount(0);
+  await expect(bad.page.getByRole("textbox")).toHaveCount(0);
+
+  // an old QR code or typed address (/join) lands on a message, not a form
+  await bad.page.goto("/join");
+  await expect(bad.page.getByRole("heading", { name: /Please open your personal link/i })).toBeVisible();
+  await expect(bad.page.getByRole("textbox")).toHaveCount(0);
+  await expect(bad.page.getByRole("button", { name: /^Join/ })).toHaveCount(0);
+  await bad.ctx.close();
+});
+
+test("the personal (WhatsApp) link opens the feedback questions straight away, even when a quiz is open too", async ({
   browser,
 }) => {
   const a = await admin();
   const { program, people } = await program1();
-  const session = await newSession(
+  const feedback = await newSession(
     a.token,
     program.id,
     (await template(a.token, "feedback")).id,
     "audience",
-    "E2E join",
+    "E2E direct feedback",
   );
-  await api("POST", `/sessions/${session.id}/start`, { token: a.token });
+  const quiz = await newSession(
+    a.token,
+    program.id,
+    (await template(a.token, "quiz")).id,
+    "presenter",
+    "E2E direct quiz",
+  );
+  await api("POST", `/sessions/${feedback.id}/start`, { token: a.token });
+  await api("POST", `/sessions/${quiz.id}/start`, { token: a.token });
 
-  const bad = await phone(browser);
-  await bad.page.goto("/p/this-link-is-not-valid");
-  await expect(bad.page.getByRole("link", { name: /Join with a code/i })).toBeVisible();
-  await bad.ctx.close();
+  // only the plain link: no session in the address, no list to choose from
+  const p = await phone(browser);
+  await p.page.goto(`/p/${people[4]!.token}`);
+  await p.page.waitForURL(new RegExp(`/p/${people[4]!.token}/s/${feedback.id}$`));
+  await expect(p.page.getByRole("progressbar")).toBeVisible();
+  await expect(p.page.getByRole("progressbar")).toHaveAttribute("aria-label", "1 of 5");
 
-  // the join code with a registered mobile number (typed in another format) maps to that person
-  const joiner = await phone(browser);
-  await joiner.page.goto("/join");
-  await joiner.page.getByLabel(/6-digit code/i).fill(session.join_code);
-  await joiner.page
-    .getByLabel(/Mobile number/i)
-    .fill(`+91 ${people[3]!.mobile.slice(0, 5)} ${people[3]!.mobile.slice(5)}`);
-  await joiner.page.getByLabel(/Your name/i).fill(people[3]!.name);
-  await joiner.page.getByRole("button", { name: /^Join/ }).click();
-  await joiner.page.waitForURL(/\/p\/.+\/s\//);
-  await expect(joiner.page.getByRole("progressbar")).toBeVisible();
-  const token = new URL(joiner.page.url()).pathname.split("/")[2]!;
-  const me = await api("GET", "/me", { participant: token });
-  expect(me.participant.full_name).toBe(people[3]!.name);
-  expect(token).not.toBe(people[3]!.token); // a join-code token, not their WhatsApp link
-  await joiner.ctx.close();
+  // finish the feedback, then open the link again: the quiz is what is still to do, so the link goes there
+  await fillAndSubmit(p.page);
+  await expect(p.page.getByText(/thank you/i).first()).toBeVisible();
+  await p.page.goto(`/p/${people[4]!.token}`);
+  await p.page.waitForURL(new RegExp(`/p/${people[4]!.token}/s/${quiz.id}$`));
+
+  // once the quiz has ended too, the link shows the thank-you of the finished feedback, not a list
+  await api("POST", `/sessions/${quiz.id}/end`, { token: a.token });
+  await p.page.goto(`/p/${people[4]!.token}`);
+  await p.page.waitForURL(new RegExp(`/p/${people[4]!.token}/s/${feedback.id}$`));
+  await expect(p.page.getByText(/thank you/i).first()).toBeVisible();
+  await p.ctx.close();
 });

@@ -20,7 +20,6 @@ import { ConfirmDialog } from "@/components/ui/Dialog";
 import { useToast } from "@/components/ui/Toast";
 import { SlideView } from "@/components/slides/SlideView";
 import { errorMessage } from "@/components/admin/common";
-import { formatCode, useJoinUrl } from "./useJoinUrl";
 import { quizClockOf, toggleFullscreen, usePresenterKeys, useSessionControl } from "./useSessionControl";
 
 export function PresenterView() {
@@ -28,7 +27,6 @@ export function PresenterView() {
   const { state: live, error, online, refresh } = useRealtime({ kind: "presenter", sessionId });
   const ctl = useSessionControl(sessionId, live, refresh);
   const toast = useToast();
-  const join = useJoinUrl(live?.session.join_code);
   const [confirm, setConfirm] = useState<"start" | "end" | "reset" | "reopen" | null>(null);
 
   useEffect(() => {
@@ -103,9 +101,6 @@ export function PresenterView() {
         <Badge tone={s.status === "live" ? "green" : s.status === "closed" ? "navy" : "neutral"}>
           {s.status === "live" ? "● Live" : s.status === "closed" ? "Closed" : "Not started"}
         </Badge>
-        <span className="rounded-lg bg-navy-50 px-3 py-1 text-sm text-navy-800">
-          Code <strong className="font-heading tracking-wider">{formatCode(s.join_code)}</strong>
-        </span>
         <span className="text-sm text-ink-600 tabular-nums">
           {live.joined_count} joined · {live.online_count} online · {live.expected_count} registered
         </span>
@@ -141,10 +136,6 @@ export function PresenterView() {
             Open the projector window on the big screen, then start the session. Participants can already open their
             links and will wait on a &quot;starting soon&quot; screen.
           </p>
-          <p className="mt-4 text-sm text-ink-500">
-            Join link for anyone without a WhatsApp link: <strong>{join.display}</strong> · code{" "}
-            {formatCode(s.join_code)}
-          </p>
           <Button size="lg" className="mt-6" onClick={() => setConfirm("start")}>
             Start session
           </Button>
@@ -160,8 +151,6 @@ export function PresenterView() {
                     theme={ctl.theme}
                     results={interactive || slide.type === "leaderboard" ? live.results : undefined}
                     quiz={quizClockOf(live)}
-                    joinCode={formatCode(s.join_code)}
-                    joinUrl={join.display}
                     className="rounded-lg shadow-(--shadow-card)"
                     label={`Current slide: ${slide.title}`}
                   />

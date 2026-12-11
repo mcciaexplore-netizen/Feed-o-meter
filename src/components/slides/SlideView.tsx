@@ -5,7 +5,6 @@
  */
 "use client";
 
-import { QRCodeSVG } from "qrcode.react";
 import type { ReactNode } from "react";
 import { getSettings, type SlideLayout, type SlideResults, type SlideType, type ThemeName } from "@/lib/schemas";
 import { FormFieldMeta } from "@/lib/schemas/slides";
@@ -41,8 +40,6 @@ export interface SlideViewProps {
   /** Results exist but the presenter has hidden them: show a neutral "hidden" state. */
   resultsHidden?: boolean;
   theme: ThemeName;
-  joinCode?: string;
-  joinUrl?: string;
   /** Show quiz correct answers (editor only, never the projector before the quiz ends). */
   showCorrect?: boolean;
   /** Quiz timer state (projector / presenter). While it is not "ended", a quiz slide shows the question and the countdown. */
@@ -68,8 +65,6 @@ export function SlideView({
   theme,
   results,
   resultsHidden,
-  joinCode = "123 456",
-  joinUrl = "pulse.mccia.org.in/join",
   showCorrect,
   quiz,
   className,
@@ -84,14 +79,7 @@ export function SlideView({
   const body = live ? (
     <LiveBody slide={slide} results={results} hidden={!!resultsHidden} quiz={quiz} />
   ) : (
-    <Body
-      slide={slide}
-      joinCode={joinCode}
-      joinUrl={joinUrl}
-      showCorrect={showCorrect}
-      quiz={quiz}
-      onImage={layout === "image_background"}
-    />
+    <Body slide={slide} showCorrect={showCorrect} quiz={quiz} onImage={layout === "image_background"} />
   );
 
   return (
@@ -194,15 +182,11 @@ function Waiting({ text = "Answers appear here as they come in" }: { text?: stri
 
 function Body({
   slide,
-  joinCode,
-  joinUrl,
   showCorrect,
   quiz,
   onImage,
 }: {
   slide: ViewSlide;
-  joinCode: string;
-  joinUrl: string;
   showCorrect?: boolean;
   quiz?: QuizClock | null;
   onImage: boolean;
@@ -605,16 +589,15 @@ function Body({
     }
     case "join_instructions":
       return (
-        <div className="flex flex-1 items-center gap-[5cqw]">
+        <div className="flex flex-1 items-center">
           <div className="flex-1">
             <p className={cn("text-[2.6cqw]", muted)}>{slide.title || "Join on your phone"}</p>
-            <p className="mt-[1.5cqw] text-[2.4cqw]">
-              Open your WhatsApp link, or go to <strong className="text-(--slide-accent)">{joinUrl}</strong> and enter
+            <p className="mt-[1.5cqw] font-heading text-[5.5cqw] leading-tight font-extrabold">
+              Open your <span className="text-(--slide-accent)">personal link</span>
             </p>
-            <p className="mt-[1cqw] font-heading text-[11cqw] leading-none font-extrabold tracking-wider">{joinCode}</p>
-          </div>
-          <div className="rounded-[1.5cqw] bg-white p-[1.5cqw]">
-            <QRCodeSVG value={`https://${joinUrl.replace(/^https?:\/\//, "")}`} className="size-[22cqw]" />
+            <p className={cn("mt-[1.5cqw] text-[2.4cqw]", muted)}>
+              It was sent to you on WhatsApp or by email. Tap it on your phone to take part.
+            </p>
           </div>
         </div>
       );

@@ -30,14 +30,8 @@ export default function HomePage() {
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link
-              href="/join"
-              className="inline-flex h-12 items-center rounded-full bg-white px-7 font-semibold text-navy-900 hover:bg-navy-50"
-            >
-              Join with a code
-            </Link>
-            <Link
               href="/admin"
-              className="inline-flex h-12 items-center rounded-full px-7 font-semibold text-white ring-1 ring-white/60 ring-inset hover:bg-white/10"
+              className="inline-flex h-12 items-center rounded-full bg-white px-7 font-semibold text-navy-900 hover:bg-navy-50"
             >
               Admin sign in
             </Link>

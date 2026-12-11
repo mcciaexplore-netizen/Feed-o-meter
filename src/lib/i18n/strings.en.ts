@@ -9,6 +9,7 @@ export const en = {
   "app.name": APP_NAME,
 
   // participant home
+  "home.opening": "Opening your questions…",
   "home.greeting": "Hi {name}",
   "home.openSessions": "Open now",
   "home.otherSessions": "Earlier sessions",
@@ -16,8 +17,8 @@ export const en = {
   "home.notYou": "Not you?",
   "home.notYouTitle": "Is this not your link?",
   "home.notYouBody":
-    "We will tell the MCCIA team that this link reached the wrong person. You can then join with the session code instead.",
-  "home.notYouConfirm": "Report and use a code",
+    "We will tell the MCCIA team that this link reached the wrong person. Please wait for your own link, or ask the team for it.",
+  "home.notYouConfirm": "Report this link",
   "home.notYouDone": "Thank you. The MCCIA team has been told.",
   "home.completed": "Done",
   "home.points": "{points} points",
@@ -26,10 +27,9 @@ export const en = {
   // link errors
   "link.invalidTitle": "This link does not work",
   "link.invalidBody":
-    "The link may be incomplete, expired or replaced by a newer one. You can still join with the 6-digit code shown on the screen.",
+    "The link may be incomplete, expired or replaced by a newer one. Please open the latest link you were sent, or ask the MCCIA team for a new one.",
   "link.expiredTitle": "This link has expired",
   "link.revokedTitle": "This link is no longer active",
-  "link.useCode": "Join with a code",
 
   // session states
   "session.waitingTitle": "Almost there",
@@ -39,15 +39,10 @@ export const en = {
   "session.yourScore": "Your score: {points} points",
   "session.lookAtScreen": "Look at the screen",
 
-  // join
-  "join.title": "Join a session",
-  "join.code": "6-digit code",
-  "join.codeHint": "Shown at the top of the screen",
-  "join.mobile": "Mobile number",
-  "join.mobileHint": "The number you registered with",
-  "join.name": "Your name",
-  "join.submit": "Join",
-  "join.joining": "Joining...",
+  // /join: no form, participants use their personal link
+  "join.useLinkTitle": "Please open your personal link",
+  "join.useLinkBody":
+    "Every participant gets their own link on WhatsApp or by email. Open that link to take part. If you cannot find it, please ask the MCCIA team.",
 
   // answering
   "answer.submit": "Submit",

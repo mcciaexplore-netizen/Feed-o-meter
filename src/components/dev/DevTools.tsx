@@ -233,13 +233,6 @@ export function DevTools() {
                 </a>
               </li>
               <li>
-                Join with a code:{" "}
-                <Link className="font-medium text-brand-600 underline" href="/join">
-                  /join
-                </Link>{" "}
-                (use a mobile number from a sample link, or any new number for a walk-in where allowed)
-              </li>
-              <li>
                 Registration portal API key (X-Api-Key): <code>{info.portal_api_key}</code>
               </li>
               <li className="text-ink-500">Seeded at {new Date(info.seeded_at).toLocaleString("en-IN")}</li>

@@ -55,3 +55,25 @@ The Development Team's table `events_event_feedback_participants` is **theirs** 
 1. Does each participant have their own id inside a registration (`external_participant_id`)? (portal team)
 2. Can the portal make each participant's own mobile number required? (portal team)
 3. How will the AI team read the answers saved through the Development Team's API, for reports? (Development Team, DEVTEAM-INTEGRATION.md question 5)
+
+## No join page with code, mobile number and name
+
+Every participant now gets a personal link (made by the registration system, sent by WhatsApp or email), so nobody types a 6-digit code, a mobile number and a name any more.
+
+- `/join` no longer shows a form. It shows "Please open your personal link", so an old QR code or a typed address ends on a clear message instead of an error. The "Not you?" report on a personal link ends there too, with a thank-you.
+- The home page and the "This link does not work" page no longer offer "Join with a code".
+- The projector, the presenter view and the join slide no longer show the 6-digit code, a join address or a QR code. They say "Open your personal link on your phone to take part".
+- The setting `NEXT_PUBLIC_JOIN_DISPLAY_URL` is gone.
+- Not changed: the backend call `POST /join` and the join code of each session still exist in the API and in reports (old data and walk-in rules keep working). No screen uses them now. If you want them gone too, say so.
+
+## The personal (WhatsApp) link opens the questions straight away
+
+A participant taps their link `/p/{token}` and lands on the questions. There is no list in between. The rules are in `src/lib/participant/landing.ts` (and its tests):
+
+1. Open sessions, and live sessions that are about to open (the page then says "Opens at …"), are the candidates.
+2. If exactly one is not finished yet, the link goes there.
+3. If several are not finished, the link goes to the one self-paced feedback form (a quiz needs the presenter).
+4. If everything is finished and exactly one session is open, the link shows its thank-you.
+5. Only when the choice is really unclear (for example two feedback forms open at once) is the short list shown.
+
+While it hands the person on, a short "Opening your questions…" screen shows instead of the old list.

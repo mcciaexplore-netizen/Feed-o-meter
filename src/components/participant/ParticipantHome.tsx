@@ -8,6 +8,7 @@ import { qk } from "@/lib/api/keys";
 import { participantApi } from "@/lib/api";
 import { ApiError, isApiError } from "@/lib/api/errors";
 import { t } from "@/lib/i18n";
+import { sessionToOpen } from "@/lib/participant/landing";
 import { clearParticipantToken, setParticipantToken } from "@/lib/participant/token";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
@@ -27,13 +28,13 @@ export function ParticipantHome() {
   const me = q.data ?? null;
   const error = q.error ? (isApiError(q.error) ? q.error : new ApiError("INTERNAL_ERROR", "Error", 500)) : null;
 
-  // Remember the token, and go straight into the session when exactly one is open.
+  // Remember the token, and go straight to the questions (see src/lib/participant/landing.ts for the rules).
+  const target = me ? sessionToOpen(me.sessions) : null;
   useEffect(() => {
     if (!me) return;
     setParticipantToken(token);
-    const open = me.sessions.filter((s) => s.is_open && !s.completed);
-    if (open.length === 1) router.replace(`/p/${token}/s/${open[0]!.id}`);
-  }, [me, token, router]);
+    if (target) router.replace(`/p/${token}/s/${target}`);
+  }, [me, token, target, router]);
   const load = () => void q.refetch();
 
   async function reportWrongPerson() {
@@ -41,7 +42,7 @@ export function ParticipantHome() {
     try {
       await participantApi.reportWrongPerson({}, token);
     } catch {
-      /* still let them continue with the code */
+      /* the person still sees the thank-you page below */
     }
     clearParticipantToken();
     router.replace("/join?reported=1");
@@ -60,11 +61,15 @@ export function ParticipantHome() {
       </PhoneShell>
     );
 
-  if (!me)
+  // while the link is being read, and while it hands the person on to the questions, show a short waiting screen
+  if (!me || target)
     return (
       <PhoneShell>
-        <div className="h-28 skeleton rounded-2xl" />
-        <div className="mt-4 h-16 skeleton rounded-2xl" />
+        <div role="status" aria-live="polite" className="space-y-3">
+          <p className="text-center text-ink-600">{t("home.opening")}</p>
+          <div className="h-28 skeleton rounded-2xl" />
+          <div className="h-16 skeleton rounded-2xl" />
+        </div>
       </PhoneShell>
     );
 

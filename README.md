@@ -66,7 +66,7 @@ Open http://localhost:3000. Local development uses the **mock backend** automati
 1. **Programs → a program → Sessions → New session**: choose a template and pick **Presenter-paced**.
 2. Click **Present**. This opens the presenter view (your laptop screen).
 3. Click **Open projector window**, drag that window to the projector and press **F** for full screen.
-4. Click **Start session**. Phones on their links, or on the join page with the code, follow your slides.
+4. Click **Start session**. Phones follow your slides from their own personal links; tapping the link opens the questions straight away. There is no page where people type a code, a mobile number and a name.
 
 **Projector keys:** `→` / `Space` next slide, `←` back, `H` show or hide results, `L` lock voting, `T` start the quiz timer, `Q` full-screen QR code, `F` full screen. The presenter view has the same keys, plus the not-responded list (names, laptop only), speaker notes, moderation for open-ended answers and Q&A, **End timer now**, and reset.
 
@@ -123,7 +123,7 @@ If the phone cannot connect:
 - **Mac**: System Settings → Network → Firewall → allow incoming connections for `node`.
 - Some office or guest Wi-Fi networks block devices from reaching each other. A phone hotspot works as a fallback.
 
-**Speed.** On a slow-4G profile with a 4x slower CPU (about a budget Android phone), the phone pages (emailed link, self-paced feedback, participant home, join) are ready in about 2.5 seconds and load about 205 to 230 KB of JavaScript (compressed). They contain no editor, Excel or chart code.
+**Speed.** On a slow-4G profile with a 4x slower CPU (about a budget Android phone), the phone pages (emailed link, self-paced feedback, participant home) are ready in about 2.5 seconds and load about 205 to 230 KB of JavaScript (compressed). They contain no editor, Excel or chart code.
 
 ### Mock data
 
@@ -154,7 +154,7 @@ If the phone cannot connect:
 
 ### Run the end-to-end test
 
-It opens a real browser and runs the main flows: a quiz with two phones and a projector, self-paced feedback with resume and offline, the emailed link in all its states, reports with Excel, privacy on the projector and for trainers, an invalid link, and the join code.
+It opens a real browser and runs the main flows: a quiz with two phones and a projector, self-paced feedback with resume and offline, the emailed link in all its states, reports with Excel, privacy on the projector and for trainers, an invalid link, and that no page asks for a code, mobile number and name.
 
 ```powershell
 npx playwright install chromium    # once
@@ -223,15 +223,14 @@ The built-in backend is already a real one (see [docs/RUNNING.md](docs/RUNNING.m
 2. On vercel.com: **Add New → Project**, import the repository. The Next.js settings are detected automatically (Node 20 or newer).
 3. In **Project Settings → Environment Variables** add, for _Production_:
 
-   | Name                           | Value                                                                         |
-   | ------------------------------ | ----------------------------------------------------------------------------- |
-   | `NEXT_PUBLIC_USE_MOCK`         | `false`                                                                       |
-   | `NEXT_PUBLIC_API_BASE_URL`     | the real backend, e.g. `https://api.example.org/v1`                           |
-   | `NEXT_PUBLIC_REALTIME`         | `poll`                                                                        |
-   | `NEXT_PUBLIC_APP_BASE_URL`     | the app's public address, e.g. `https://pulse.mccia.org.in`                   |
-   | `NEXT_PUBLIC_JOIN_DISPLAY_URL` | the short join address shown on the projector, e.g. `pulse.mccia.org.in/join` |
-   | `DEVTEAM_API_BASE_URL`         | `https://mcciapune.com/api/feedback`                                          |
-   | `DEVTEAM_APP_KEY`              | the shared secret, if one was agreed                                          |
+   | Name                       | Value                                                       |
+   | -------------------------- | ----------------------------------------------------------- |
+   | `NEXT_PUBLIC_USE_MOCK`     | `false`                                                     |
+   | `NEXT_PUBLIC_API_BASE_URL` | the real backend, e.g. `https://api.example.org/v1`         |
+   | `NEXT_PUBLIC_REALTIME`     | `poll`                                                      |
+   | `NEXT_PUBLIC_APP_BASE_URL` | the app's public address, e.g. `https://pulse.mccia.org.in` |
+   | `DEVTEAM_API_BASE_URL`     | `https://mcciapune.com/api/feedback`                        |
+   | `DEVTEAM_APP_KEY`          | the shared secret, if one was agreed                        |
 
 4. **Deploy.** Then add the custom domain under **Settings → Domains** (HTTPS is automatic).
 5. Tell the backend developer the final address so she can allow it in CORS.
@@ -247,7 +246,7 @@ src/
     admin/                admin screens: login; (app)/(standard)/ = dashboard, programs, companies, trainers, templates, team, session/trainer/company reports; (app)/decks/[id] = deck editor
     p/[token]/            participant home and sessions (personal WhatsApp link)
     [eventId]/[participantId]/   the emailed feedback link (?token=…)
-    join/                 join with a 6-digit code
+    join/                 a message only: use your personal link (no form)
     t/[token]/            the trainer's read-only link
     present/              projector and presenter view
     dev/                  Dev tools + design system (mock mode only)
