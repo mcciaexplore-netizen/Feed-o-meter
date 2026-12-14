@@ -5,7 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Logo } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/Button";
 import { ErrorNotice } from "@/components/ui/Card";
-import { TextField } from "@/components/ui/Field";
+import { PasswordField, TextField } from "@/components/ui/Field";
 import { isApiError } from "@/lib/api/errors";
 import { useAuth } from "@/lib/auth/AuthProvider";
 
@@ -64,9 +64,8 @@ export function LoginForm() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
-            <TextField
+            <PasswordField
               label="Password"
-              type="password"
               autoComplete="current-password"
               required
               value={password}

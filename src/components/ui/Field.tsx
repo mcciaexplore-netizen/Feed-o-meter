@@ -1,6 +1,7 @@
 import {
   forwardRef,
   useId,
+  useState,
   type InputHTMLAttributes,
   type ReactNode,
   type SelectHTMLAttributes,
@@ -72,6 +73,62 @@ export const TextField = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLIn
           className={cn(control, "h-10", className)}
           {...rest}
         />
+      </FieldShell>
+    );
+  },
+);
+
+/** A password box with an eye button at the right end: press it to see what you typed, press again to hide it. */
+export const PasswordField = forwardRef<HTMLInputElement, Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & Common>(
+  function PasswordField({ label, hint, error, hideLabel, wrapperClassName, className, id, required, ...rest }, ref) {
+    const auto = useId();
+    const fid = id ?? auto;
+    const [shown, setShown] = useState(false);
+    return (
+      <FieldShell
+        label={label}
+        hint={hint}
+        error={error}
+        required={required}
+        id={fid}
+        className={wrapperClassName}
+        hideLabel={hideLabel}
+      >
+        <div className="relative">
+          <input
+            ref={ref}
+            id={fid}
+            type={shown ? "text" : "password"}
+            required={required}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? `${fid}-error` : hint ? `${fid}-hint` : undefined}
+            className={cn(control, "h-10 pr-11", className)}
+            {...rest}
+          />
+          <button
+            type="button"
+            onClick={() => setShown((v) => !v)}
+            aria-label={shown ? "Hide password" : "Show password"}
+            aria-pressed={shown}
+            title={shown ? "Hide password" : "Show password"}
+            className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-lg text-ink-500 hover:text-ink-800 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none focus-visible:ring-inset"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              className="size-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden
+            >
+              <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
+              <circle cx="12" cy="12" r="3" />
+              {shown && <path d="M4 4l16 16" />}
+            </svg>
+          </button>
+        </div>
       </FieldShell>
     );
   },

@@ -10,7 +10,7 @@ import { formatDate } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { Badge, Card, CardHeader, EmptyState, ErrorNotice, Skeleton } from "@/components/ui/Card";
 import { Dialog } from "@/components/ui/Dialog";
-import { SelectField, TextField } from "@/components/ui/Field";
+import { PasswordField, SelectField, TextField } from "@/components/ui/Field";
 import { useToast } from "@/components/ui/Toast";
 import { PageHeader } from "./AdminShell";
 import { Table, Td, Th, errorMessage, fieldErrors } from "./common";
@@ -175,9 +175,8 @@ function UserDialog({ user, self, onClose }: { user: AdminUser | null; self: boo
             </option>
           ))}
         </SelectField>
-        <TextField
+        <PasswordField
           label={user ? "New password (leave empty to keep the current one)" : "Password"}
-          type="password"
           required={!user}
           value={form.password}
           onChange={(e) => setForm({ ...form, password: e.target.value })}
