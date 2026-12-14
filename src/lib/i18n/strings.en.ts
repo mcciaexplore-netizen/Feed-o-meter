@@ -148,8 +148,9 @@ export const en = {
   "feedback.incompleteBody": "Please open the full link from your email. It ends with ?token=…",
   "feedback.badRequestTitle": "We could not open this link",
   "feedback.badRequestBody": "Please check that you copied the whole link from your email.",
-  "feedback.networkTitle": "No connection",
-  "feedback.networkBody": "Please check your internet and try again.",
+  "feedback.networkTitle": "Could not connect",
+  "feedback.networkBody":
+    "Please check your internet and try again. If it keeps happening, the feedback service may be busy: try again in a few minutes.",
   "feedback.errorTitle": "Something went wrong",
   "feedback.errorBody": "This is a problem on our side. Please try again in a moment.",
   "feedback.noFormTitle": "The feedback form is not ready yet",

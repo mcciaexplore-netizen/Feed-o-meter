@@ -13,6 +13,7 @@ import { isSecureBase } from "@/lib/secureUrl";
 import { clientIp, rateLimit, rateLimitCheck, rateLimitFail } from "@/mock/http";
 import { devTeamSave, devTeamValidate } from "@/mock/devteam";
 import { isProduction } from "@/mock/mode";
+import { recordEventSubmission } from "@/mock/eventStats";
 import { db, persist } from "@/mock/store";
 
 const ids = {
@@ -37,6 +38,43 @@ const MAX_FAILURES = 30; // per IP per 15 minutes
 const MAX_CALLS_PER_MINUTE = 1200; // per IP
 const MAX_BODY_BYTES = 256 * 1024;
 const UPSTREAM_TIMEOUT_MS = 15_000;
+
+/** The first words of an unexpected reply for the server log: one line, the token blanked out, short. */
+function snippet(text: string, token: string): string {
+  const oneLine = text.replaceAll(token, "<token>").replace(/\s+/g, " ").trim();
+  return oneLine.length > 200 ? `${oneLine.slice(0, 200)}…` : oneLine || "(empty)";
+}
+
+/** Why a call to their server failed, in a few words (for example "timeout" or "ENOTFOUND"). Never the request. */
+function describeError(err: unknown): string {
+  if (!(err instanceof Error)) return "unknown";
+  const cause = (err as { cause?: { code?: unknown } }).cause;
+  const code = typeof cause?.code === "string" ? ` (${cause.code})` : "";
+  return `${err.name}: ${err.message}${code}`;
+}
+
+const isSuccess = (json: unknown) =>
+  typeof json === "object" && json !== null && (json as { success?: unknown }).success === true;
+
+/**
+ * A feedback was accepted: add it to the live counter of the main screen. Only the question numbers are counted, never
+ * the answers. Vercel has no lasting disk, so there the counter stays off (see docs/EVENTS-SYNC.md). It can never make
+ * a submission fail: the answers are already safe with the Development Team.
+ */
+function countSubmission(data: unknown) {
+  if (process.env.VERCEL) return;
+  const save = data as z.infer<typeof Bodies.save>;
+  try {
+    recordEventSubmission(
+      db(),
+      save.event_id,
+      save.responses.map((r) => r.question_id),
+    );
+    persist();
+  } catch (err) {
+    console.error("[devteam] the live counter could not be updated:", err instanceof Error ? err.message : err);
+  }
+}
 
 const reply = (status: number, json: unknown) =>
   Response.json(json, { status, headers: { "Cache-Control": "no-store" } });
@@ -93,10 +131,17 @@ async function answer(kind: keyof typeof Bodies, req: Request): Promise<Response
       try {
         upstream = JSON.parse(text);
       } catch {
-        return fail(502, "The feedback service sent an unexpected reply.");
+        // their page is not passed on to the visitor, but the server log says what it was (for us to read, never the token)
+        console.error(
+          `[devteam] ${kind}: their server answered HTTP ${res.status} with something that is not JSON ` +
+            `(${res.headers.get("content-type") ?? "no content type"}). Start of it: ${snippet(text, body.data.token)}`,
+        );
+        return fail(502, `The feedback service sent an unexpected reply (HTTP ${res.status}).`);
       }
+      if (kind === "save" && res.status === 200 && isSuccess(upstream)) countSubmission(body.data);
       return reply(res.status, upstream);
-    } catch {
+    } catch (err) {
+      console.error(`[devteam] ${kind}: their server could not be reached: ${describeError(err)}`);
       return fail(502, "The feedback service could not be reached.");
     }
   }
@@ -105,6 +150,7 @@ async function answer(kind: keyof typeof Bodies, req: Request): Promise<Response
   if (process.env.NEXT_PUBLIC_USE_MOCK === "true" && !isProduction()) {
     const out = kind === "validate" ? devTeamValidate(db(), body.data) : devTeamSave(db(), body.data);
     persist();
+    if (kind === "save" && out.status === 200 && isSuccess(out.json)) countSubmission(body.data);
     return reply(out.status, out.json);
   }
   return fail(503, "The feedback service is not configured yet.");

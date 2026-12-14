@@ -58,6 +58,13 @@ export const ERROR_CODES = {
   DECK_HAS_SESSIONS: { status: 409, message: "This deck is used by a session and cannot be deleted." },
   UPLOAD_TOO_LARGE: { status: 413, message: "The file is too large. The limit is 5 MB." },
   UNSUPPORTED_MEDIA_TYPE: { status: 415, message: "Only JPG, PNG, WEBP, GIF and SVG images can be uploaded." },
+
+  // events from the MCCIA website
+  EVENTS_NOT_CONFIGURED: { status: 503, message: "The address of the MCCIA events system has not been set yet." },
+  EVENTS_API_FAILED: {
+    status: 502,
+    message: "The MCCIA events system did not answer correctly. Please try again later.",
+  },
 } as const satisfies Record<string, { status: number; message: string }>;
 
 export type ErrorCode = keyof typeof ERROR_CODES;

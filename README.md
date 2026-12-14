@@ -6,15 +6,16 @@ This repository is the **frontend** (Next.js) plus a **built-in backend** that r
 
 ## What is built
 
-| Part                                                                                                                                                                                    | Status                                                                     |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| 1. Foundation, mock backend, handover docs                                                                                                                                              | ✅ done                                                                    |
-| 2. Admin screens (companies, trainers, programs, participants, sessions) and the deck editor                                                                                            | ✅ done                                                                    |
-| 3. Live sessions: projector, presenter view, phones, live results                                                                                                                       | ✅ done                                                                    |
-| 4. Quiz (timer, server scoring, leaderboards, type answers) and self-paced feedback (resume, offline retry)                                                                             | ✅ done                                                                    |
-| 5. Reports (session, program, trainer, company), non-responders, Excel / CSV / print-to-PDF, trainer read-only link, team screen, add participants by hand and import from Excel or CSV | ✅ done                                                                    |
-| 6. WebSocket driver, speed check, end-to-end test, docs, deploy steps                                                                                                                   | ✅ done                                                                    |
-| Emailed feedback links through the Development Team's two APIs (`/{event_id}/{participant_id}?token=…`)                                                                                 | ✅ built and tested against a stand-in. **Needs their real API to finish** |
+| Part                                                                                                                                                                                    | Status                                                                                              |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| 1. Foundation, mock backend, handover docs                                                                                                                                              | ✅ done                                                                                             |
+| 2. Admin screens (companies, trainers, programs, participants, sessions) and the deck editor                                                                                            | ✅ done                                                                                             |
+| 3. Live sessions: projector, presenter view, phones, live results                                                                                                                       | ✅ done                                                                                             |
+| 4. Quiz (timer, server scoring, leaderboards, type answers) and self-paced feedback (resume, offline retry)                                                                             | ✅ done                                                                                             |
+| 5. Reports (session, program, trainer, company), non-responders, Excel / CSV / print-to-PDF, trainer read-only link, team screen, add participants by hand and import from Excel or CSV | ✅ done                                                                                             |
+| 6. WebSocket driver, speed check, end-to-end test, docs, deploy steps                                                                                                                   | ✅ done                                                                                             |
+| Emailed feedback links through the Development Team's two APIs (`/{event_id}/{participant_id}?token=…`)                                                                                 | ✅ built and tested against a stand-in. **Needs their real API to finish**                          |
+| **Sync** button (events from the MCCIA website become programs, no company) and the **main screen at the event** (live count of feedbacks, presenter's page)                            | ✅ built and tested against stand-ins. **Address set and working (14 Dec 2026); fetches by itself** |
 
 **Run it for real.** `START-APP.bat` starts the built-in backend in production mode: a real database file (`data/mccia.db`, with a daily backup), the first admin you choose (password stored as a salted hash), no demo data, the API at `/api/v1`, the registration portal protected by its own key. See [docs/RUNNING.md](docs/RUNNING.md).
 
@@ -22,16 +23,17 @@ This repository is the **frontend** (Next.js) plus a **built-in backend** that r
 
 ## Handover docs
 
-| Doc                                                                                   | What                                                                                                                                                 |
-| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [docs/DEVTEAM-INTEGRATION.md](docs/DEVTEAM-INTEGRATION.md)                            | **The emailed feedback link and the Development Team's two APIs**: flow, error handling, what is sent, settings, test links, open questions for them |
-| [docs/RUNNING.md](docs/RUNNING.md)                                                    | **Running it for real**: start, first-time setup, where data is saved, backups and restore, forgotten password, Wi-Fi and HTTPS, updating            |
-| [docs/CHANGES.md](docs/CHANGES.md)                                                    | What changed since the first zip sent to the backend developer                                                                                       |
-| [docs/DATABASE-SCHEMA.md](docs/DATABASE-SCHEMA.md) + [db/schema.sql](db/schema.sql)   | Tables, columns, enums, indexes, ER diagram, slide JSON shapes, questions and answers                                                                |
-| [docs/API-CONTRACT.md](docs/API-CONTRACT.md) + [docs/openapi.yaml](docs/openapi.yaml) | Every endpoint, with examples and error codes (generated from the code)                                                                              |
-| [docs/REALTIME-EVENTS.md](docs/REALTIME-EVENTS.md)                                    | Polling endpoints, WebSocket events, and the expected load in plain numbers                                                                          |
-| [docs/REGISTRATION-PORTAL-INTEGRATION.md](docs/REGISTRATION-PORTAL-INTEGRATION.md)    | Tokens, links, participant sync, sample WhatsApp message                                                                                             |
-| [docs/BACKEND-RULES.md](docs/BACKEND-RULES.md)                                        | Rules the backend must enforce (tokens, scoring, privacy, mobile cleaning, rate limits, reports)                                                     |
+| Doc                                                                                   | What                                                                                                                                                                        |
+| ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [docs/DEVTEAM-INTEGRATION.md](docs/DEVTEAM-INTEGRATION.md)                            | **The emailed feedback link and the Development Team's two APIs**: flow, error handling, what is sent, settings, test links, open questions for them                        |
+| [docs/EVENTS-SYNC.md](docs/EVENTS-SYNC.md)                                            | **Events from the MCCIA website (Sync) and the live counter on the main screen at an event**: what it does, settings, what the events API must give, how to use it at a CBP |
+| [docs/RUNNING.md](docs/RUNNING.md)                                                    | **Running it for real**: start, first-time setup, where data is saved, backups and restore, forgotten password, Wi-Fi and HTTPS, updating                                   |
+| [docs/CHANGES.md](docs/CHANGES.md)                                                    | What changed since the first zip sent to the backend developer                                                                                                              |
+| [docs/DATABASE-SCHEMA.md](docs/DATABASE-SCHEMA.md) + [db/schema.sql](db/schema.sql)   | Tables, columns, enums, indexes, ER diagram, slide JSON shapes, questions and answers                                                                                       |
+| [docs/API-CONTRACT.md](docs/API-CONTRACT.md) + [docs/openapi.yaml](docs/openapi.yaml) | Every endpoint, with examples and error codes (generated from the code)                                                                                                     |
+| [docs/REALTIME-EVENTS.md](docs/REALTIME-EVENTS.md)                                    | Polling endpoints, WebSocket events, and the expected load in plain numbers                                                                                                 |
+| [docs/REGISTRATION-PORTAL-INTEGRATION.md](docs/REGISTRATION-PORTAL-INTEGRATION.md)    | Tokens, links, participant sync, sample WhatsApp message                                                                                                                    |
+| [docs/BACKEND-RULES.md](docs/BACKEND-RULES.md)                                        | Rules the backend must enforce (tokens, scoring, privacy, mobile cleaning, rate limits, reports)                                                                            |
 
 ## Requirements
 
@@ -82,6 +84,10 @@ Create a session with **Self-paced** pace, then **Open for answers** on the Sess
 2. Open http://localhost:3000/dev and use the **Emailed feedback links** list (valid, already submitted, expired, revoked).
 
 The link format is `/{event_id}/{participant_id}?token=…`. The page checks the link with the Development Team's validate API, shows the questions, and sends all answers in **one** request to their save API. In local mode a built-in stand-in answers for them. Full details: [docs/DEVTEAM-INTEGRATION.md](docs/DEVTEAM-INTEGRATION.md).
+
+### Events from the website, and the main screen at an event
+
+The **Sync** button (bottom right of every admin screen) turns the events filled in on the live MCCIA website into programs. Programs have no company. At an event, `/present/event/{event id}` shows a big counter that goes up by one for each emailed feedback, and `/present/event/{event id}/presenter` shows the presenter the same number and the count for each question. Both need the built-in backend on a computer that stays on, not Vercel. Settings `EVENTS_API_URL`, `EVENTS_API_KEY`, `EVENTS_SYNC_MINUTES`, `EVENTS_PAST_DAYS`. Full details and the questions for the Development Team: [docs/EVENTS-SYNC.md](docs/EVENTS-SYNC.md). The address is already set; empty `EVENTS_API_URL` in `.env.local` and local testing offers four sample events so you can try the button.
 
 ### Add participants by hand or from Excel
 
@@ -189,16 +195,16 @@ Every line under an "expect ERROR" heading should show the named constraint erro
 
 All variables are documented in [`.env.example`](.env.example). A real installation made by `START-APP.bat` keeps its own settings in `.env.production.local` (see [docs/RUNNING.md](docs/RUNNING.md)); you only need the table below when you connect a separate backend or deploy another way. The important ones:
 
-| Variable                       | Local (mock)                       | Production                                                                              |
-| ------------------------------ | ---------------------------------- | --------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_USE_MOCK`         | `true` (from `.env.development`)   | `false`                                                                                 |
-| `NEXT_PUBLIC_API_BASE_URL`     | not used                           | the real backend, e.g. `https://api.example.org/v1`                                     |
-| `NEXT_PUBLIC_REALTIME`         | `poll`                             | `poll` or `ws`                                                                          |
-| `NEXT_PUBLIC_WS_URL`           | not used                           | WebSocket URL if `ws`                                                                   |
-| `NEXT_PUBLIC_APP_BASE_URL`     | optional                           | the public URL of this app                                                              |
-| `DEVTEAM_API_BASE_URL`         | leave empty (the stand-in answers) | the Development Team's address, e.g. `https://mcciapune.com/api/feedback` (server only) |
-| `DEVTEAM_APP_KEY`              | empty                              | a shared secret, if the two teams agree one                                             |
-| `NEXT_PUBLIC_DEVTEAM_API_MODE` | `proxy`                            | `proxy` (this app's server calls them, no CORS needed) or `direct`                      |
+| Variable                       | Local (mock)                       | Production                                                                                     |
+| ------------------------------ | ---------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_USE_MOCK`         | `true` (from `.env.development`)   | `false`                                                                                        |
+| `NEXT_PUBLIC_API_BASE_URL`     | not used                           | the real backend, e.g. `https://api.example.org/v1`                                            |
+| `NEXT_PUBLIC_REALTIME`         | `poll`                             | `poll` or `ws`                                                                                 |
+| `NEXT_PUBLIC_WS_URL`           | not used                           | WebSocket URL if `ws`                                                                          |
+| `NEXT_PUBLIC_APP_BASE_URL`     | optional                           | the public URL of this app                                                                     |
+| `DEVTEAM_API_BASE_URL`         | leave empty (the stand-in answers) | the Development Team's address, e.g. `https://mcciapune.com/events/api/feedback` (server only) |
+| `DEVTEAM_APP_KEY`              | empty                              | a shared secret, if the two teams agree one                                                    |
+| `NEXT_PUBLIC_DEVTEAM_API_MODE` | `proxy`                            | `proxy` (this app's server calls them, no CORS needed) or `direct`                             |
 
 ## Switch to a separate backend
 
@@ -211,7 +217,7 @@ The built-in backend is already a real one (see [docs/RUNNING.md](docs/RUNNING.m
    NEXT_PUBLIC_USE_MOCK=false
    NEXT_PUBLIC_API_BASE_URL=https://her-api-address/v1
    NEXT_PUBLIC_REALTIME=poll
-   DEVTEAM_API_BASE_URL=https://mcciapune.com/api/feedback
+   DEVTEAM_API_BASE_URL=https://mcciapune.com/events/api/feedback
    ```
 
 3. Restart `npm run dev` and sign in at `/admin` with a real admin account. The test logins only exist in local testing.
@@ -265,6 +271,7 @@ The look follows mcciapune.com: MCCIA blue `#146CAA` for buttons, links and sele
 ## Known limits
 
 - The real database and API are not built yet (the backend developer's part). Everything runs on the mock.
+- **Sync and the main-screen counter** need the built-in backend (they do not run on Vercel), and the events API (`https://mcciapune.com/events/api/feedback/events/`, set in the app) sends every event since 2018 with only a name and dates, no venue and no Capacity Building Program marker; the app brings in the events of the last 90 days and all coming ones (`EVENTS_PAST_DAYS`) ([docs/EVENTS-SYNC.md](docs/EVENTS-SYNC.md)). The counter counts feedbacks sent through this app only.
 - Reports of the **emailed** feedback need the saved answers back from the Development Team. Their two APIs only write. See question 5 in [docs/DEVTEAM-INTEGRATION.md](docs/DEVTEAM-INTEGRATION.md).
 - The MySQL changes since the first version have not been run on a server.
 - The WebSocket driver is built and tested with a fake socket, but there is no WebSocket server yet (it belongs with the backend). Until then keep `NEXT_PUBLIC_REALTIME=poll`.

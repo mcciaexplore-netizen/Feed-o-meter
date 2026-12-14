@@ -12,6 +12,8 @@ How the feedback page of this app works with the two APIs of the Development Tea
 
 Our app never touches their database. It only calls the two APIs.
 
+**Live counter.** When API 2 accepts a feedback (HTTP 200 and `success: true`), our server adds one to a counter for that event and to the counter of each question that was answered, for the main screen at the event ([EVENTS-SYNC.md](EVENTS-SYNC.md)). Only the numbers are kept, never the answers or the token. A refused or failed save is not counted.
+
 ## The link
 
 ```
@@ -59,7 +61,7 @@ The spec says never to assume a request worked. Every reply is judged by the HTT
 | 400                                                                          | "We could not open this link. Please check that you copied the whole link"                       |
 | 403 (invalid or revoked)                                                     | "This link is not valid"                                                                         |
 | 410                                                                          | "This feedback link has expired"                                                                 |
-| No connection, timeout, or our server could not reach theirs (502, 503, 504) | "No connection" with a **Try again** button                                                      |
+| No connection, timeout, or our server could not reach theirs (502, 503, 504) | "Could not connect" (check the internet, or the service may be busy) with a **Try again** button |
 | Any other status                                                             | "Something went wrong" with **Try again**                                                        |
 
 | API 2 reply                                                 | What happens                                                                                                                                                            |
@@ -112,7 +114,7 @@ All in `.env.example`.
 | Variable                           | Meaning                                                                                                                                                                                             |
 | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `NEXT_PUBLIC_DEVTEAM_API_MODE`     | `proxy` (default): this app's **server** calls the Development Team, so **no CORS setting is needed on their side**. `direct`: the browser calls them, so they must allow this app's domain in CORS |
-| `DEVTEAM_API_BASE_URL`             | Their address, for example `https://mcciapune.com/api/feedback`. The app adds `/session/validate/` and `/response/save/` (with the trailing slash, as in their spec). **Server only**               |
+| `DEVTEAM_API_BASE_URL`             | Their address, for example `https://mcciapune.com/events/api/feedback`. The app adds `/session/validate/` and `/response/save/` (with the trailing slash, as in their spec). **Server only**        |
 | `DEVTEAM_APP_KEY`                  | Optional shared secret sent as `X-App-Key` in proxy mode (spec section 8D asks the teams to agree an application-level check for server-to-server calls)                                            |
 | `NEXT_PUBLIC_DEVTEAM_API_BASE_URL` | Their address for `direct` mode only                                                                                                                                                                |
 
@@ -152,6 +154,9 @@ Things the spec does not say. The app handles each possibility, but please confi
 6. **Server-to-server check.** Do you want an `X-App-Key` header (or something else) in proxy mode?
 7. **Event id.** We use the program's `external_program_id` as `event_id`. Is that the right mapping?
 8. **Languages.** Should the form follow the language the email was sent in? (All text is in one strings file, ready for Hindi and Marathi.)
+9. **The address.** Their document says `https://mcciapune.com/api/feedback/session/validate/` and `.../response/save/`. The address we were later given is `https://mcciapune.com/events/api/feedback` (so `https://mcciapune.com/events/api/feedback/session/validate/` and `.../response/save/`), and that is what the app is set to use. On 11 December 2026 a test request with an invented token to both addresses answered `404 Not Found`, so please confirm the exact address and that the two endpoints are live.
+10. **Events API.** The address `GET https://mcciapune.com/events/api/feedback/events/` is set in the app for the Sync button and works (no key; one answer of `HTTP 500 Unable to fetch events.` earlier on 14 December 2026, then `HTTP 200` with 2,781 events: `event_id`, `event_name`, `start_time`, `end_time`). Still open: which events are Capacity Building Programs (there is no field for it), the venue and online/in-person, and whether the list can take a "from" date so that the old events need not be sent each time. The full list of questions is in [EVENTS-SYNC.md](EVENTS-SYNC.md).
+11. **A count of completed feedbacks (optional).** Instead of counting on our side, we could read from you how many feedbacks are completed per event (and per question). That would also count feedbacks that did not pass through our server.
 
 ## Checklist from the spec (section 9)
 

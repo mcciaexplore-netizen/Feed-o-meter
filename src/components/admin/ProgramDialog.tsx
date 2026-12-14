@@ -2,55 +2,40 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { companiesApi, programsApi, trainersApi } from "@/lib/api";
+import { programsApi, trainersApi } from "@/lib/api";
 import { qk } from "@/lib/api/keys";
 import { ProgramStatus, type Program, type TrainerRole } from "@/lib/schemas";
 import { Button } from "@/components/ui/Button";
 import { ErrorNotice } from "@/components/ui/Card";
 import { Dialog } from "@/components/ui/Dialog";
-import { SelectField, TextField, Toggle } from "@/components/ui/Field";
+import { SelectField, TextField } from "@/components/ui/Field";
 import { useToast } from "@/components/ui/Toast";
-import { CompanyDialog } from "./CompaniesPage";
 import { TrainerDialog } from "./TrainersPage";
 import { PROGRAM_STATUS_LABEL } from "./programUi";
 import { errorMessage, fieldErrors } from "./common";
 
 type TrainerPick = { trainer_id: string; role: TrainerRole };
 
-export function ProgramDialog({
-  program,
-  onClose,
-  onSaved,
-}: {
-  program: Program | null;
-  onClose(): void;
-  onSaved?(p: Program): void;
-}) {
+/** Edit a program. Programs are not made by hand: they arrive from the MCCIA events system (Sync). */
+export function ProgramDialog({ program, onClose }: { program: Program; onClose(): void }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const companies = useQuery({
-    queryKey: qk.companies({ all: true }),
-    queryFn: () => companiesApi.list({ page_size: 200 }),
-  });
   const trainers = useQuery({
     queryKey: qk.trainers({ all: true }),
     queryFn: () => trainersApi.list({ page_size: 200 }),
   });
-  const [newCompany, setNewCompany] = useState(false);
   const [newTrainer, setNewTrainer] = useState(false);
   const [form, setForm] = useState({
-    title: program?.title ?? "",
-    external_program_id: program?.external_program_id ?? "",
-    company_id: program?.company_id ?? "",
-    start_date: program?.start_date ?? "",
-    end_date: program?.end_date ?? "",
-    venue: program?.venue ?? "",
-    delivery_mode: program?.delivery_mode ?? "in_person",
-    status: program?.status ?? "scheduled",
-    show_client_logo: program?.show_client_logo ?? true,
+    title: program.title,
+    external_program_id: program.external_program_id ?? "",
+    start_date: program.start_date,
+    end_date: program.end_date,
+    venue: program.venue ?? "",
+    delivery_mode: program.delivery_mode,
+    status: program.status,
   });
   const [picks, setPicks] = useState<TrainerPick[]>(
-    program?.trainers.map((t) => ({ trainer_id: t.trainer_id, role: t.role })) ?? [],
+    program.trainers.map((t) => ({ trainer_id: t.trainer_id, role: t.role })),
   );
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -64,28 +49,28 @@ export function ProgramDialog({
       const body = {
         title: form.title.trim(),
         external_program_id: form.external_program_id.trim() || null,
-        company_id: form.company_id,
+        // programs no longer have a company; a program that already has one keeps it
+        company_id: program.company_id,
         start_date: form.start_date,
         end_date: form.end_date,
         venue: form.venue.trim() || null,
         delivery_mode: form.delivery_mode as Program["delivery_mode"],
         status: form.status as Program["status"],
-        show_client_logo: form.show_client_logo,
+        show_client_logo: program.show_client_logo,
         trainers: picks.filter((p) => p.trainer_id),
       };
-      return program ? programsApi.update(program.id, body) : programsApi.create(body);
+      return programsApi.update(program.id, body);
     },
     onSuccess: (p) => {
       void qc.invalidateQueries({ queryKey: ["programs"] });
       void qc.invalidateQueries({ queryKey: qk.program(p.id) });
       void qc.invalidateQueries({ queryKey: qk.dashboard });
-      toast(program ? "Program saved" : "Program created");
-      onSaved?.(p);
+      toast("Program saved");
       onClose();
     },
   });
   const errs = fieldErrors(save.error);
-  const valid = form.title.trim() && form.company_id && form.start_date && form.end_date && !dateError;
+  const valid = form.title.trim() && form.start_date && form.end_date && !dateError;
   const usedTrainers = new Set(picks.map((p) => p.trainer_id));
 
   function submit(e: FormEvent) {
@@ -95,8 +80,15 @@ export function ProgramDialog({
 
   return (
     <>
-      <Dialog open onClose={onClose} title={program ? "Edit program" : "New program"} className="max-w-2xl">
+      <Dialog open onClose={onClose} title="Edit program" className="max-w-2xl">
         <form onSubmit={submit} className="space-y-4" noValidate>
+          {program.external_program_id && (
+            <p role="note" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+              This program comes from the MCCIA website. The title, dates, venue, delivery and status are refreshed from
+              the website at every Sync, so a change made here to those is overwritten. Change them on the website
+              instead.
+            </p>
+          )}
           <TextField
             label="Program title"
             required
@@ -106,25 +98,6 @@ export function ProgramDialog({
             placeholder="Effective Communication"
             autoFocus
           />
-          <div className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
-            <SelectField
-              label="Company"
-              required
-              value={form.company_id}
-              onChange={set("company_id")}
-              error={errs.company_id}
-            >
-              <option value="">Choose a company</option>
-              {companies.data?.items.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </SelectField>
-            <Button variant="secondary" onClick={() => setNewCompany(true)}>
-              New company
-            </Button>
-          </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <TextField
               label="Start date"
@@ -225,12 +198,6 @@ export function ProgramDialog({
             </div>
           </fieldset>
 
-          <Toggle
-            label="Show the client's logo"
-            hint="Next to the MCCIA logo on slides, phones and reports"
-            checked={form.show_client_logo}
-            onChange={(v) => setForm((f) => ({ ...f, show_client_logo: v }))}
-          />
           {save.isError && !Object.keys(errs).length && (
             <ErrorNotice title="Not saved" message={errorMessage(save.error)} />
           )}
@@ -239,18 +206,11 @@ export function ProgramDialog({
               Cancel
             </Button>
             <Button type="submit" loading={save.isPending} disabled={!valid}>
-              {program ? "Save" : "Create program"}
+              Save
             </Button>
           </div>
         </form>
       </Dialog>
-      {newCompany && (
-        <CompanyDialog
-          company={null}
-          onClose={() => setNewCompany(false)}
-          onSaved={(c) => setForm((f) => ({ ...f, company_id: c.id }))}
-        />
-      )}
       {newTrainer && (
         <TrainerDialog
           trainer={null}

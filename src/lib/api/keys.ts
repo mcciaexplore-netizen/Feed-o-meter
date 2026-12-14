@@ -18,5 +18,7 @@ export const qk = {
     ["report", kind, id, extra ?? ""] as const,
   trainerView: (token: string) => ["trainer-view", token] as const,
   eventFeedback: (programId: string) => ["event-feedback", programId] as const,
+  eventScreen: (eventId: number) => ["event-screen", eventId] as const,
+  eventSync: ["event-sync"] as const,
   participantMe: (token: string) => ["participant", "me", token] as const,
 };

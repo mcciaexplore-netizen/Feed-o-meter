@@ -56,10 +56,10 @@ export function toTrainer(d: MockDb, t: TrainerRow): Trainer {
 }
 
 export function toProgram(d: MockDb, p: ProgramRow): Program {
-  const company = d.companies.find((c) => c.id === p.company_id);
+  const company = p.company_id ? d.companies.find((c) => c.id === p.company_id) : undefined;
   return {
     ...p,
-    company: { id: p.company_id, name: company?.name ?? "Unknown company", logo_url: company?.logo_url ?? null },
+    company: company ? { id: company.id, name: company.name, logo_url: company.logo_url } : null,
     trainers: d.program_trainers
       .filter((pt) => pt.program_id === p.id)
       .map((pt) => ({
@@ -70,7 +70,13 @@ export function toProgram(d: MockDb, p: ProgramRow): Program {
       .sort((a, b) => (a.role === b.role ? a.name.localeCompare(b.name) : a.role === "lead" ? -1 : 1)),
     participant_count: d.program_participants.filter((pp) => pp.program_id === p.id && !pp.token_revoked_at).length,
     session_count: d.sessions.filter((s) => s.program_id === p.id).length,
+    feedback_form: feedbackFormOf(d, p.id),
   };
+}
+
+function feedbackFormOf(d: MockDb, programId: string): Program["feedback_form"] {
+  const f = d.event_feedback_forms.find((x) => x.program_id === programId);
+  return f ? { title: f.title, question_count: f.question_count, source_deck_id: f.source_deck_id } : null;
 }
 
 export function linkStatus(pp: ProgramParticipantRow): LinkStatus {

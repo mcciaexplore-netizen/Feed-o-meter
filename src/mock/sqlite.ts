@@ -63,6 +63,7 @@ const KEYS: Record<Collection, string[]> = {
   trainer_view_tokens: ["id"],
   event_feedback_forms: ["program_id", "event_id"],
   devteam_feedback_participants: ["id"],
+  event_feedback_stats: ["event_id"],
   audit_log: ["id"],
 };
 export const COLLECTIONS = Object.keys(KEYS) as Collection[];

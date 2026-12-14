@@ -61,7 +61,7 @@ export interface ProgramRow {
   id: string;
   external_program_id: string | null;
   title: string;
-  company_id: string;
+  company_id: string | null;
   start_date: string;
   end_date: string;
   venue: string | null;
@@ -285,6 +285,15 @@ export interface DevTeamFeedbackParticipantRow {
   created_at: ISO;
   updated_at: ISO;
 }
+/** The live counter of an event's emailed feedback (counted when this app sends a feedback to the Development Team). */
+export interface EventFeedbackStatsRow {
+  event_id: number;
+  total: number;
+  /** question_id → how many feedbacks answered it */
+  per_question: Record<string, number>;
+  last_submission_at: ISO | null;
+  updated_at: ISO;
+}
 export interface AuditLogRow {
   id: string;
   actor_type: ActorType;
@@ -323,6 +332,7 @@ export interface MockDb {
   trainer_view_tokens: TrainerViewTokenRow[];
   event_feedback_forms: EventFeedbackFormRow[];
   devteam_feedback_participants: DevTeamFeedbackParticipantRow[];
+  event_feedback_stats: EventFeedbackStatsRow[];
   audit_log: AuditLogRow[];
 }
 

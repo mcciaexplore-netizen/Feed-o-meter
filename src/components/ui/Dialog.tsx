@@ -24,17 +24,33 @@ export function Dialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  // Closing it on purpose (below) must not count as the person closing it.
+  const quiet = useRef(false);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     if (open && !el.open) el.showModal();
     if (!open && el.open) el.close();
+    return () => {
+      // The page behind was left (for example by a link inside the window) and is kept hidden for the Back button:
+      // a window still open in the top layer would block every click on the next page.
+      if (el.open) {
+        quiet.current = true;
+        el.close();
+      }
+    };
   }, [open]);
   return (
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      onClose={onClose}
+      onClose={() => {
+        if (quiet.current) {
+          quiet.current = false;
+          return;
+        }
+        onClose();
+      }}
       onClick={(e) => {
         if (e.target === ref.current) onClose();
       }}

@@ -18,8 +18,8 @@ import { ask, askNewPassword } from "./lib/prompt";
 
 process.env.MCCIA_MODE = "production";
 const ENV_FILE = path.resolve(process.cwd(), ".env.production.local");
-/** From the Development Team's document: .../session/validate/ (API 1) and .../response/save/ (API 2) under this address. */
-const DEVTEAM_DOC_ADDRESS = "https://mcciapune.com/api/feedback";
+/** The Development Team's address: .../session/validate/ (API 1) and .../response/save/ (API 2) are added to it. */
+const DEVTEAM_DOC_ADDRESS = "https://mcciapune.com/events/api/feedback";
 
 async function main() {
   console.log(`\n  ${APP_NAME}: first-time setup\n  ------------------------------`);
@@ -48,7 +48,7 @@ async function main() {
     await ask("  Public web address, e.g. https://feedometer.mcciapune.com (Enter = this PC's address): ")
   ).replace(/\/+$/, "");
   const port = await ask("  Port [3000]: ", { fallback: "3000" });
-  // the address is printed in the Development Team's integration document (APIs 1 and 2), so Enter accepts it
+  // the address the Development Team gave us (their document says .../api/feedback, the address given later has /events/), so Enter accepts it
   let devUrl = "";
   for (let attempt = 0; attempt < 3; attempt++) {
     const typed = (

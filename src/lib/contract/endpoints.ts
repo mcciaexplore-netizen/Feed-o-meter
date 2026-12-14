@@ -18,6 +18,7 @@ import * as S from "../schemas/slides";
 import * as L from "../schemas/live";
 import * as R from "../schemas/reports";
 import * as EF from "../schemas/eventFeedback";
+import * as ES from "../schemas/eventSync";
 import { Leaderboard, SlideResults } from "../schemas/results";
 
 export type AuthKind =
@@ -381,7 +382,7 @@ export const endpoints = {
       .object({
         external_program_id: z.string().nullable().optional(),
         title: z.string().min(1).max(200).optional(),
-        company_id: Id.optional(),
+        company_id: Id.nullable().optional(),
         start_date: z.iso.date().optional(),
         end_date: z.iso.date().optional(),
         venue: z.string().nullable().optional(),
@@ -847,6 +848,34 @@ export const endpoints = {
     errors: ["NOT_FOUND"],
   }),
 
+  // ---------------- Events from the MCCIA website ----------------
+  eventSyncStatus: ep({
+    method: "GET",
+    path: "/events/sync",
+    auth: "admin",
+    roles: ALL_ADMIN,
+    tag: "Events sync",
+    phase: 5,
+    group: "feedback",
+    summary: "Where the events sync stands: is an address set, when did it last run, what did it change",
+    response: ES.EventSyncStatus,
+    errors: [],
+  }),
+  runEventSync: ep({
+    method: "POST",
+    path: "/events/sync",
+    auth: "admin",
+    roles: MANAGERS,
+    tag: "Events sync",
+    phase: 5,
+    group: "feedback",
+    summary: "Fetch the events of the MCCIA website now and create or update programs from them",
+    description:
+      "Programs are matched by the event id (external_program_id). New events become programs without a company. For an existing program the title, dates, venue, delivery mode and status are updated; trainers, participants and sessions are never touched, and nothing is deleted. The backend also runs this by itself every few minutes (see docs/EVENTS-SYNC.md).",
+    response: ES.EventSyncResult,
+    errors: ["EVENTS_NOT_CONFIGURED", "EVENTS_API_FAILED", "CONFLICT"],
+  }),
+
   // ---------------- Event feedback (emailed links, Development Team integration) ----------------
   getEventFeedback: ep({
     method: "GET",
@@ -886,6 +915,34 @@ export const endpoints = {
     description:
       "Called by the feedback page after the Development Team validation API accepted the link. It carries no answers and no names.",
     response: EF.EventFeedbackForm,
+    errors: ["NOT_FOUND"],
+  }),
+
+  eventScreen: ep({
+    method: "GET",
+    path: "/event-feedback/{eventId}/screen",
+    auth: "admin",
+    roles: ALL_ADMIN,
+    tag: "Event feedback",
+    phase: 5,
+    group: "feedback",
+    summary: "The live counter of an event's emailed feedback (for the main screen and the presenter)",
+    description:
+      "How many feedbacks were submitted, and for each numbered question how many answered it, The screens ask again every two seconds. It is counted from the feedbacks the app sent to the Development Team API and were accepted (HTTP 200 and success = true).",
+    response: EF.EventScreen,
+    errors: ["NOT_FOUND"],
+  }),
+  resetEventScreen: ep({
+    method: "POST",
+    path: "/event-feedback/{eventId}/screen/reset",
+    auth: "admin",
+    roles: MANAGERS,
+    tag: "Event feedback",
+    phase: 5,
+    group: "feedback",
+    summary: "Start the counter of an event again from zero (for example after testing)",
+    description: "Only this app's counter is reset. The answers kept by the Development Team are not touched.",
+    response: EF.EventScreen,
     errors: ["NOT_FOUND"],
   }),
 

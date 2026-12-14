@@ -6,9 +6,9 @@
 
 ## Build order
 
-All 75 endpoints are specified below, but you do not need them all at once. Build them in this order; each group works on its own, and the frontend can be pointed at your API after group 1.
+All 79 endpoints are specified below, but you do not need them all at once. Build them in this order; each group works on its own, and the frontend can be pointed at your API after group 1.
 
-### 1. First live feedback session (44 endpoints)
+### 1. First live feedback session (48 endpoints)
 
 Enough to run a real self-paced or presenter-paced feedback session end to end: admin sign-in, companies, trainers, programs, participant sync and links, sessions from the seeded templates (db/seed-templates.sql), presenting, phones answering, live results. Quiz actions of POST /sessions/{id}/control (start_quiz, end_quiz) can wait for group 2.
 
@@ -48,9 +48,13 @@ Enough to run a real self-paced or presenter-paced feedback session end to end: 
 | GET    | `/sessions/{id}/live`                                          | [`liveState`](#get-sessionsidlive)                                             | Presenter live state (polled every 1.5 s by the poll driver). Includes server_now.                                           |
 | GET    | `/sessions/{id}/slides/{slideId}/results`                      | [`slideResults`](#get-sessionsidslidesslideidresults)                          | Combined results of one slide                                                                                                |
 | GET    | `/sessions/{id}/slides/{slideId}/responders`                   | [`slideResponders`](#get-sessionsidslidesslideidresponders)                    | Who responded and who has not (names). Presenter laptop view only, never the projector.                                      |
+| GET    | `/events/sync`                                                 | [`eventSyncStatus`](#get-eventssync)                                           | Where the events sync stands: is an address set, when did it last run, what did it change                                    |
+| POST   | `/events/sync`                                                 | [`runEventSync`](#post-eventssync)                                             | Fetch the events of the MCCIA website now and create or update programs from them                                            |
 | GET    | `/programs/{id}/event-feedback`                                | [`getEventFeedback`](#get-programsidevent-feedback)                            | The feedback form published for the program's MCCIA event (form is null until published)                                     |
 | PUT    | `/programs/{id}/event-feedback`                                | [`publishEventFeedback`](#put-programsidevent-feedback)                        | Publish (or update) the emailed feedback form from a template                                                                |
 | GET    | `/event-feedback/{eventId}/form`                               | [`eventFeedbackForm`](#get-event-feedbackeventidform)                          | The questions of an event's feedback form (public)                                                                           |
+| GET    | `/event-feedback/{eventId}/screen`                             | [`eventScreen`](#get-event-feedbackeventidscreen)                              | The live counter of an event's emailed feedback (for the main screen and the presenter)                                      |
+| POST   | `/event-feedback/{eventId}/screen/reset`                       | [`resetEventScreen`](#post-event-feedbackeventidscreenreset)                   | Start the counter of an event again from zero (for example after testing)                                                    |
 | GET    | `/me`                                                          | [`participantMe`](#get-me)                                                     | Who am I: participant, program and its sessions. Sets first_opened_at the first time.                                        |
 | POST   | `/join`                                                        | [`join`](#post-join)                                                           | Backup entry with the 6-digit join code + mobile + name. Returns a token.                                                    |
 | POST   | `/me/report-wrong-person`                                      | [`reportWrongPerson`](#post-mereport-wrong-person)                             | 'Not you?' — logs a wrong-link report for the admin                                                                          |
@@ -186,6 +190,8 @@ Every error has this shape and an HTTP status that matches the code:
 | `DECK_HAS_SESSIONS`      | 409  | This deck is used by a session and cannot be deleted.                                 |
 | `UPLOAD_TOO_LARGE`       | 413  | The file is too large. The limit is 5 MB.                                             |
 | `UNSUPPORTED_MEDIA_TYPE` | 415  | Only JPG, PNG, WEBP, GIF and SVG images can be uploaded.                              |
+| `EVENTS_NOT_CONFIGURED`  | 503  | The address of the MCCIA events system has not been set yet.                          |
+| `EVENTS_API_FAILED`      | 502  | The MCCIA events system did not answer correctly. Please try again later.             |
 
 Every admin endpoint can also return `UNAUTHORIZED` and `FORBIDDEN`; every participant endpoint the `TOKEN_*` codes and `RATE_LIMITED`; every endpoint with a body or query `VALIDATION_ERROR`; and every endpoint `INTERNAL_ERROR`. These are not repeated below.
 
@@ -249,9 +255,13 @@ Every admin endpoint can also return `UNAUTHORIZED` and `FORBIDDEN`; every parti
 | GET    | `/sessions/{id}/leaderboard`                                   | admin (super_admin, admin, presenter) | Session leaderboard (all players, with participant_id)                                                                       |
 | PATCH  | `/qna/{id}`                                                    | admin (super_admin, admin, presenter) | Q&A moderation: approve (visible), mark answered, hide                                                                       |
 | PATCH  | `/responses/{id}/moderation`                                   | admin (super_admin, admin, presenter) | Open ended moderation: approve or reject an answer                                                                           |
+| GET    | `/events/sync`                                                 | admin (super_admin, admin, presenter) | Where the events sync stands: is an address set, when did it last run, what did it change                                    |
+| POST   | `/events/sync`                                                 | admin (super_admin, admin)            | Fetch the events of the MCCIA website now and create or update programs from them                                            |
 | GET    | `/programs/{id}/event-feedback`                                | admin (super_admin, admin)            | The feedback form published for the program's MCCIA event (form is null until published)                                     |
 | PUT    | `/programs/{id}/event-feedback`                                | admin (super_admin, admin)            | Publish (or update) the emailed feedback form from a template                                                                |
 | GET    | `/event-feedback/{eventId}/form`                               | public                                | The questions of an event's feedback form (public)                                                                           |
+| GET    | `/event-feedback/{eventId}/screen`                             | admin (super_admin, admin, presenter) | The live counter of an event's emailed feedback (for the main screen and the presenter)                                      |
+| POST   | `/event-feedback/{eventId}/screen/reset`                       | admin (super_admin, admin)            | Start the counter of an event again from zero (for example after testing)                                                    |
 | GET    | `/sessions/{id}/report`                                        | admin (super_admin, admin)            | Full session report with every answer against the participant                                                                |
 | GET    | `/programs/{id}/report`                                        | admin (super_admin, admin)            | Program report: trainer feedback summary, quiz totals across all quiz sessions, open ended answers                           |
 | GET    | `/trainers/{id}/report`                                        | admin (super_admin, admin)            | Trainer scores across programs over time (no participant names)                                                              |
@@ -474,6 +484,11 @@ Response example:
       ],
       "participant_count": 30,
       "session_count": 2,
+      "feedback_form": {
+        "title": "Standard CBP Trainer Feedback",
+        "question_count": 5,
+        "source_deck_id": "a97b5f98-bedc-43cf-ad13-b243f61bbbc6"
+      },
       "created_by": "ece677b1-9c9f-48a5-a71a-26317ecb596c",
       "created_at": "2026-12-01T05:30:00.000Z"
     },
@@ -507,6 +522,11 @@ Response example:
       ],
       "participant_count": 32,
       "session_count": 2,
+      "feedback_form": {
+        "title": "Standard CBP Trainer Feedback",
+        "question_count": 5,
+        "source_deck_id": "a97b5f98-bedc-43cf-ad13-b243f61bbbc6"
+      },
       "created_by": "ece677b1-9c9f-48a5-a71a-26317ecb596c",
       "created_at": "2026-12-01T05:30:00.000Z"
     }
@@ -837,6 +857,11 @@ Response example:
       ],
       "participant_count": 30,
       "session_count": 2,
+      "feedback_form": {
+        "title": "Standard CBP Trainer Feedback",
+        "question_count": 5,
+        "source_deck_id": "a97b5f98-bedc-43cf-ad13-b243f61bbbc6"
+      },
       "created_by": "ece677b1-9c9f-48a5-a71a-26317ecb596c",
       "created_at": "2026-12-01T05:30:00.000Z"
     }
@@ -884,6 +909,11 @@ Response example:
   ],
   "participant_count": 30,
   "session_count": 2,
+  "feedback_form": {
+    "title": "Standard CBP Trainer Feedback",
+    "question_count": 5,
+    "source_deck_id": "a97b5f98-bedc-43cf-ad13-b243f61bbbc6"
+  },
   "created_by": "ece677b1-9c9f-48a5-a71a-26317ecb596c",
   "created_at": "2026-12-01T05:30:00.000Z"
 }
@@ -926,6 +956,11 @@ Response example:
   ],
   "participant_count": 30,
   "session_count": 2,
+  "feedback_form": {
+    "title": "Standard CBP Trainer Feedback",
+    "question_count": 5,
+    "source_deck_id": "a97b5f98-bedc-43cf-ad13-b243f61bbbc6"
+  },
   "created_by": "ece677b1-9c9f-48a5-a71a-26317ecb596c",
   "created_at": "2026-12-01T05:30:00.000Z"
 }
@@ -991,6 +1026,7 @@ Response example:
   ],
   "participant_count": 0,
   "session_count": 0,
+  "feedback_form": null,
   "created_by": "ece677b1-9c9f-48a5-a71a-26317ecb596c",
   "created_at": "2026-12-01T05:30:00.000Z"
 }
@@ -2156,6 +2192,25 @@ Open ended moderation: approve or reject an answer.
 - **Response 200**: [`Ok`](#ok)
 - **Errors**: `NOT_FOUND`
 
+### Events sync
+
+#### `GET /events/sync`
+
+Where the events sync stands: is an address set, when did it last run, what did it change.
+
+- **Auth**: Admin: `Authorization: Bearer <token>`. Roles: `super_admin`, `admin`, `presenter`
+- **operationId**: `eventSyncStatus` · mock from phase 5
+- **Response 200**: [`EventSyncStatus`](#eventsyncstatus)
+
+#### `POST /events/sync`
+
+Fetch the events of the MCCIA website now and create or update programs from them. Programs are matched by the event id (external_program_id). New events become programs without a company. For an existing program the title, dates, venue, delivery mode and status are updated; trainers, participants and sessions are never touched, and nothing is deleted. The backend also runs this by itself every few minutes (see docs/EVENTS-SYNC.md).
+
+- **Auth**: Admin: `Authorization: Bearer <token>`. Roles: `super_admin`, `admin`
+- **operationId**: `runEventSync` · mock from phase 5
+- **Response 200**: [`EventSyncResult`](#eventsyncresult)
+- **Errors**: `EVENTS_NOT_CONFIGURED`, `EVENTS_API_FAILED`, `CONFLICT`
+
 ### Event feedback
 
 #### `GET /programs/{id}/event-feedback`
@@ -2481,6 +2536,24 @@ Response example (long arrays shortened):
 }
 ```
 
+#### `GET /event-feedback/{eventId}/screen`
+
+The live counter of an event's emailed feedback (for the main screen and the presenter). How many feedbacks were submitted, and for each numbered question how many answered it, The screens ask again every two seconds. It is counted from the feedbacks the app sent to the Development Team API and were accepted (HTTP 200 and success = true).
+
+- **Auth**: Admin: `Authorization: Bearer <token>`. Roles: `super_admin`, `admin`, `presenter`
+- **operationId**: `eventScreen` · mock from phase 5
+- **Response 200**: [`EventScreen`](#eventscreen)
+- **Errors**: `NOT_FOUND`
+
+#### `POST /event-feedback/{eventId}/screen/reset`
+
+Start the counter of an event again from zero (for example after testing). Only this app's counter is reset. The answers kept by the Development Team are not touched.
+
+- **Auth**: Admin: `Authorization: Bearer <token>`. Roles: `super_admin`, `admin`
+- **operationId**: `resetEventScreen` · mock from phase 5
+- **Response 200**: [`EventScreen`](#eventscreen)
+- **Errors**: `NOT_FOUND`
+
 ### Reports
 
 #### `GET /sessions/{id}/report`
@@ -2545,6 +2618,11 @@ Response example (long arrays shortened):
     ],
     "participant_count": 31,
     "session_count": 2,
+    "feedback_form": {
+      "title": "Standard CBP Trainer Feedback",
+      "question_count": 5,
+      "source_deck_id": "a97b5f98-bedc-43cf-ad13-b243f61bbbc6"
+    },
     "created_by": "ece677b1-9c9f-48a5-a71a-26317ecb596c",
     "created_at": "2026-12-01T05:30:00.000Z"
   },
@@ -2787,6 +2865,11 @@ Response example (long arrays shortened):
     ],
     "participant_count": 32,
     "session_count": 2,
+    "feedback_form": {
+      "title": "Standard CBP Trainer Feedback",
+      "question_count": 5,
+      "source_deck_id": "a97b5f98-bedc-43cf-ad13-b243f61bbbc6"
+    },
     "created_by": "ece677b1-9c9f-48a5-a71a-26317ecb596c",
     "created_at": "2026-12-01T05:30:00.000Z"
   },
@@ -3729,7 +3812,7 @@ Type: `in_person` \| `online`
 
 ### ErrorCode
 
-Type: `VALIDATION_ERROR` \| `UNAUTHORIZED` \| `FORBIDDEN` \| `NOT_FOUND` \| `CONFLICT` \| `RATE_LIMITED` \| `INTERNAL_ERROR` \| `NOT_IMPLEMENTED` \| `INVALID_CREDENTIALS` \| `ACCOUNT_DISABLED` \| `PORTAL_KEY_INVALID` \| `TOKEN_MISSING` \| `TOKEN_INVALID` \| `TOKEN_EXPIRED` \| `TOKEN_REVOKED` \| `NOT_IN_PROGRAM` \| `JOIN_CODE_INVALID` \| `MOBILE_INVALID` \| `MOBILE_NOT_REGISTERED` \| `SESSION_NOT_LIVE` \| `SESSION_NOT_OPEN_YET` \| `SESSION_CLOSED` \| `SESSION_ALREADY_LIVE` \| `SLIDE_NOT_FOUND` \| `SLIDE_NOT_ACTIVE` \| `SLIDE_NOT_INTERACTIVE` \| `VOTING_LOCKED` \| `ANSWER_LOCKED` \| `INVALID_ANSWER` \| `QUIZ_NOT_STARTED` \| `QUIZ_TIME_UP` \| `QNA_LIMIT_REACHED` \| `TEMPLATE_READ_ONLY` \| `DECK_HAS_SESSIONS` \| `UPLOAD_TOO_LARGE` \| `UNSUPPORTED_MEDIA_TYPE`
+Type: `VALIDATION_ERROR` \| `UNAUTHORIZED` \| `FORBIDDEN` \| `NOT_FOUND` \| `CONFLICT` \| `RATE_LIMITED` \| `INTERNAL_ERROR` \| `NOT_IMPLEMENTED` \| `INVALID_CREDENTIALS` \| `ACCOUNT_DISABLED` \| `PORTAL_KEY_INVALID` \| `TOKEN_MISSING` \| `TOKEN_INVALID` \| `TOKEN_EXPIRED` \| `TOKEN_REVOKED` \| `NOT_IN_PROGRAM` \| `JOIN_CODE_INVALID` \| `MOBILE_INVALID` \| `MOBILE_NOT_REGISTERED` \| `SESSION_NOT_LIVE` \| `SESSION_NOT_OPEN_YET` \| `SESSION_CLOSED` \| `SESSION_ALREADY_LIVE` \| `SLIDE_NOT_FOUND` \| `SLIDE_NOT_ACTIVE` \| `SLIDE_NOT_INTERACTIVE` \| `VOTING_LOCKED` \| `ANSWER_LOCKED` \| `INVALID_ANSWER` \| `QUIZ_NOT_STARTED` \| `QUIZ_TIME_UP` \| `QNA_LIMIT_REACHED` \| `TEMPLATE_READ_ONLY` \| `DECK_HAS_SESSIONS` \| `UPLOAD_TOO_LARGE` \| `UNSUPPORTED_MEDIA_TYPE` \| `EVENTS_NOT_CONFIGURED` \| `EVENTS_API_FAILED`
 
 ### EventFeedbackForm
 
@@ -3768,6 +3851,60 @@ Questions are public (no answers or names in here). The participant is checked b
 | `program_id` | string (uuid)                                   | yes | UUID                                            |
 | `event_id`   | integer \| null                                 | yes | Null while the program has no numeric event id. |
 | `form`       | [EventFeedbackForm](#eventfeedbackform) \| null | yes |                                                 |
+
+### EventScreen
+
+What the main screen at an event shows, counted from the feedbacks this app sent to the Development Team API.
+
+| Field                | Type                                          | Req | Notes                                                                  |
+| -------------------- | --------------------------------------------- | --- | ---------------------------------------------------------------------- |
+| `event_id`           | integer                                       | yes |                                                                        |
+| `event_title`        | string                                        | yes | The program's title, or the event id when no program has this event id |
+| `total`              | integer                                       | yes | Feedbacks submitted and accepted by the Development Team API           |
+| `questions`          | [EventScreenQuestion](#eventscreenquestion)[] | yes | In question order. Empty until the form is known.                      |
+| `last_submission_at` | string (date-time) \| null                    | yes |                                                                        |
+| `updated_at`         | string (date-time)                            | yes | ISO 8601 timestamp, UTC (e.g. 2026-12-12T09:30:00.000Z)                |
+
+### EventScreenQuestion
+
+| Field         | Type    | Req | Notes                                                  |
+| ------------- | ------- | --- | ------------------------------------------------------ |
+| `question_id` | integer | yes |                                                        |
+| `label`       | string  | yes | The question as the participant sees it                |
+| `count`       | integer | yes | How many feedbacks included an answer to this question |
+
+### EventSyncResult
+
+| Field       | Type                                | Req | Notes                                                                                                            |
+| ----------- | ----------------------------------- | --- | ---------------------------------------------------------------------------------------------------------------- |
+| `at`        | string (date-time)                  | yes | ISO 8601 timestamp, UTC (e.g. 2026-12-12T09:30:00.000Z)                                                          |
+| `ok`        | boolean                             | yes |                                                                                                                  |
+| `source`    | [EventSyncSource](#eventsyncsource) | yes |                                                                                                                  |
+| `trigger`   | `button` \| `automatic`             | yes |                                                                                                                  |
+| `by`        | string \| null                      | yes | Name of the person who pressed Sync. Null for an automatic sync.                                                 |
+| `fetched`   | integer                             | yes | Events received                                                                                                  |
+| `created`   | integer                             | yes | New programs made                                                                                                |
+| `updated`   | integer                             | yes | Existing programs whose details changed                                                                          |
+| `unchanged` | integer                             | yes |                                                                                                                  |
+| `older`     | integer                             | yes | Events that were already over for longer than EVENTS_PAST_DAYS (default 90 days) and were left out. 0 when none. |
+| `skipped`   | integer                             | yes | Events that could not be used (no id, no title or no date)                                                       |
+| `problems`  | string[]                            | yes | Plain-language notes about skipped events (at most 10)                                                           |
+| `error`     | string \| null                      | yes | Why the sync failed. Null when ok.                                                                               |
+
+### EventSyncSource
+
+events_api = the real MCCIA events system (EVENTS_API_URL). sample = a few made-up events for local testing, used only when no address is set.
+
+Type: `events_api` \| `sample`
+
+### EventSyncStatus
+
+| Field          | Type                                        | Req | Notes                                                      |
+| -------------- | ------------------------------------------- | --- | ---------------------------------------------------------- |
+| `configured`   | boolean                                     | yes | False when there is no events address and no sample events |
+| `source`       | [EventSyncSource](#eventsyncsource) \| null | yes |                                                            |
+| `auto_minutes` | integer \| null                             | yes | Minutes between automatic syncs. Null = no automatic sync. |
+| `last`         | [EventSyncResult](#eventsyncresult) \| null | yes | The latest attempt, successful or not                      |
 
 ### FormFieldMeta
 
@@ -4170,24 +4307,25 @@ Type: `registration` \| `walk_in`
 
 ### Program
 
-| Field                 | Type                                | Req | Notes                                                                     |
-| --------------------- | ----------------------------------- | --- | ------------------------------------------------------------------------- |
-| `id`                  | string (uuid)                       | yes | UUID                                                                      |
-| `external_program_id` | string \| null                      | yes |                                                                           |
-| `title`               | string                              | yes |                                                                           |
-| `company_id`          | string (uuid)                       | yes | UUID                                                                      |
-| `company`             | object                              | yes |                                                                           |
-| `start_date`          | string (date)                       | yes | Calendar date YYYY-MM-DD (Asia/Kolkata)                                   |
-| `end_date`            | string (date)                       | yes | Calendar date YYYY-MM-DD (Asia/Kolkata)                                   |
-| `venue`               | string \| null                      | yes |                                                                           |
-| `delivery_mode`       | [DeliveryMode](#deliverymode)       | yes |                                                                           |
-| `status`              | [ProgramStatus](#programstatus)     | yes |                                                                           |
-| `show_client_logo`    | boolean                             | yes | Show the client company logo next to the MCCIA logo on slides and reports |
-| `trainers`            | [ProgramTrainer](#programtrainer)[] | yes |                                                                           |
-| `participant_count`   | integer                             | yes |                                                                           |
-| `session_count`       | integer                             | yes |                                                                           |
-| `created_by`          | string (uuid) \| null               | yes |                                                                           |
-| `created_at`          | string (date-time)                  | yes | ISO 8601 timestamp, UTC (e.g. 2026-12-12T09:30:00.000Z)                   |
+| Field                 | Type                                | Req | Notes                                                                                                                            |
+| --------------------- | ----------------------------------- | --- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                  | string (uuid)                       | yes | UUID                                                                                                                             |
+| `external_program_id` | string \| null                      | yes |                                                                                                                                  |
+| `title`               | string                              | yes |                                                                                                                                  |
+| `company_id`          | string (uuid) \| null               | yes | Not used for programs that come from the MCCIA events system (always null for them). Kept so older programs keep their company.  |
+| `company`             | object \| null                      | yes |                                                                                                                                  |
+| `start_date`          | string (date)                       | yes | Calendar date YYYY-MM-DD (Asia/Kolkata)                                                                                          |
+| `end_date`            | string (date)                       | yes | Calendar date YYYY-MM-DD (Asia/Kolkata)                                                                                          |
+| `venue`               | string \| null                      | yes |                                                                                                                                  |
+| `delivery_mode`       | [DeliveryMode](#deliverymode)       | yes |                                                                                                                                  |
+| `status`              | [ProgramStatus](#programstatus)     | yes |                                                                                                                                  |
+| `show_client_logo`    | boolean                             | yes | Show the client company logo next to the MCCIA logo on slides and reports                                                        |
+| `trainers`            | [ProgramTrainer](#programtrainer)[] | yes |                                                                                                                                  |
+| `participant_count`   | integer                             | yes |                                                                                                                                  |
+| `session_count`       | integer                             | yes |                                                                                                                                  |
+| `feedback_form`       | object \| null                      | yes | The emailed feedback form published for this program's event (the template and how many questions). Null until one is published. |
+| `created_by`          | string (uuid) \| null               | yes |                                                                                                                                  |
+| `created_at`          | string (date-time)                  | yes | ISO 8601 timestamp, UTC (e.g. 2026-12-12T09:30:00.000Z)                                                                          |
 
 ### ProgramInput
 
@@ -4195,7 +4333,7 @@ Type: `registration` \| `walk_in`
 | --------------------- | ------------------------------- | --- | --------------------------------------- |
 | `external_program_id` | string \| null                  |     |                                         |
 | `title`               | string                          | yes |                                         |
-| `company_id`          | string (uuid)                   | yes | UUID                                    |
+| `company_id`          | string (uuid) \| null           |     |                                         |
 | `start_date`          | string (date)                   | yes | Calendar date YYYY-MM-DD (Asia/Kolkata) |
 | `end_date`            | string (date)                   | yes | Calendar date YYYY-MM-DD (Asia/Kolkata) |
 | `venue`               | string \| null                  |     |                                         |
@@ -4271,7 +4409,7 @@ Type: `draft` \| `scheduled` \| `ongoing` \| `completed` \| `cancelled`
 | --------------------- | ------------------------------- | --- | ----- |
 | `external_program_id` | string \| null                  |     |       |
 | `title`               | string                          |     |       |
-| `company_id`          | string (uuid)                   |     | UUID  |
+| `company_id`          | string (uuid) \| null           |     |       |
 | `start_date`          | string (date)                   |     |       |
 | `end_date`            | string (date)                   |     |       |
 | `venue`               | string \| null                  |     |       |

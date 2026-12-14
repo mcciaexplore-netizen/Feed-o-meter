@@ -244,7 +244,7 @@ export const adminHandlers: Partial<Record<EndpointId, Handler>> = {
     toProgram(d, need(d.programs.find((p) => p.external_program_id === params.externalId))),
   createProgram: ({ d, body, admin }) => {
     const input = body as ProgramInput;
-    need(d.companies.find((c) => c.id === input.company_id));
+    if (input.company_id) need(d.companies.find((c) => c.id === input.company_id));
     for (const t of input.trainers) need(d.trainers.find((x) => x.id === t.trainer_id));
     if (input.external_program_id && d.programs.some((p) => p.external_program_id === input.external_program_id))
       throw new MockError("CONFLICT", "Another program already uses this registration portal program id.");
@@ -252,7 +252,7 @@ export const adminHandlers: Partial<Record<EndpointId, Handler>> = {
       id: uuid(),
       external_program_id: input.external_program_id ?? null,
       title: input.title,
-      company_id: input.company_id,
+      company_id: input.company_id ?? null,
       start_date: input.start_date,
       end_date: input.end_date,
       venue: input.venue ?? null,

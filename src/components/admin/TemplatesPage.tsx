@@ -55,7 +55,6 @@ export function TemplatesPage() {
     <>
       <PageHeader
         title="Templates"
-        description="Ready-made decks. A session always gets its own copy, so editing a template never changes past results."
         actions={canManage && <Button onClick={() => setCreating(true)}>New template</Button>}
       />
       {list.isError ? (

@@ -86,9 +86,20 @@ export const eventFeedbackApi = {
     call("eventFeedbackForm", { params: { eventId: String(eventId) }, signal }),
   /** Admin: the form published for a program's event. */
   get: (programId: string) => call("getEventFeedback", { params: { id: programId } }),
+  /** Admin and presenter: the live counter shown on the main screen at the event. */
+  screen: (eventId: number, signal?: AbortSignal) =>
+    call("eventScreen", { params: { eventId: String(eventId) }, signal }),
+  /** Admin: start the counter again from zero. */
+  resetScreen: (eventId: number) => call("resetEventScreen", { params: { eventId: String(eventId) } }),
   /** Admin: publish (or update) the form from a template. */
   publish: (programId: string, templateDeckId: string) =>
     call("publishEventFeedback", { params: { id: programId }, body: { template_deck_id: templateDeckId } }),
+};
+
+export const eventSyncApi = {
+  status: () => call("eventSyncStatus", {}),
+  /** Fetch the events of the MCCIA website now. */
+  run: () => call("runEventSync", {}),
 };
 
 export const reportsApi = {

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { decksApi, sessionsApi } from "@/lib/api";
@@ -23,7 +23,10 @@ import { useDeckEditor, type DraftSlide, type SaveState } from "./useDeckEditor"
 
 export function DeckEditor() {
   const { id } = useParams<{ id: string }>();
-  const sessionId = useSearchParams().get("session");
+  const params = useSearchParams();
+  const sessionId = params.get("session");
+  // opened from a program's "Edit questions": Done goes back to that program's feedback window
+  const programId = params.get("program");
   const deck = useQuery({
     queryKey: qk.deck(id),
     queryFn: () => decksApi.get(id),
@@ -56,11 +59,20 @@ export function DeckEditor() {
         <Skeleton className="aspect-video w-full max-w-3xl" />
       </div>
     );
-  return <EditorInner key={deck.data.id} deck={deck.data} session={session.data ?? null} />;
+  return <EditorInner key={deck.data.id} deck={deck.data} session={session.data ?? null} programId={programId} />;
 }
 
-function EditorInner({ deck, session }: { deck: DeckWithSlides; session: Session | null }) {
+function EditorInner({
+  deck,
+  session,
+  programId,
+}: {
+  deck: DeckWithSlides;
+  session: Session | null;
+  programId: string | null;
+}) {
   const qc = useQueryClient();
+  const router = useRouter();
   const toast = useToast();
   const ed = useDeckEditor(deck);
   const [title, setTitle] = useState(deck.title);
@@ -84,7 +96,18 @@ function EditorInner({ deck, session }: { deck: DeckWithSlides; session: Session
 
   const back = session
     ? { href: `/admin/programs/${session.program_id}?tab=sessions`, label: "Sessions" }
-    : { href: "/admin/templates", label: "Templates" };
+    : programId
+      ? { href: `/admin/programs?feedback=${encodeURIComponent(programId)}`, label: "Programs" }
+      : { href: "/admin/templates", label: "Templates" };
+
+  // Done: go back once everything is saved. A slide that cannot be saved yet says why instead of being left behind.
+  function done() {
+    if (ed.save.kind === "waiting" || ed.save.kind === "error") {
+      toast(ed.save.message, "error");
+      return;
+    }
+    router.push(back.href);
+  }
   const selected = ed.selected;
 
   async function pickType(t: SlideType) {
@@ -128,6 +151,9 @@ function EditorInner({ deck, session }: { deck: DeckWithSlides; session: Session
           </select>
         </label>
         <SaveIndicator state={ed.save} />
+        <Button size="sm" disabled={ed.save.kind === "saving"} onClick={done}>
+          {programId && !session ? "Done, back to Programs" : "Done"}
+        </Button>
       </header>
 
       {started && (
@@ -138,7 +164,8 @@ function EditorInner({ deck, session }: { deck: DeckWithSlides; session: Session
       )}
 
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[13rem_1fr_24rem] xl:grid-cols-[14rem_1fr_26rem]">
-        <aside className="border-b border-ink-200 bg-ink-50 p-3 lg:max-h-[calc(100vh-4.5rem)] lg:overflow-y-auto lg:border-r lg:border-b-0">
+        {/* `relative`: hidden (sr-only) controls inside a scrolling panel stay inside it instead of stretching the whole page */}
+        <aside className="relative border-b border-ink-200 bg-ink-50 p-3 lg:max-h-[calc(100vh-4.5rem)] lg:overflow-y-auto lg:border-r lg:border-b-0">
           <Button block size="sm" onClick={() => setPicker("add")} className="mb-3">
             + Add slide
           </Button>
@@ -187,7 +214,7 @@ function EditorInner({ deck, session }: { deck: DeckWithSlides; session: Session
         </main>
 
         <aside
-          className="border-t border-ink-200 bg-white p-5 lg:max-h-[calc(100vh-4.5rem)] lg:overflow-y-auto lg:border-t-0 lg:border-l"
+          className="relative border-t border-ink-200 bg-white p-5 pb-20 lg:max-h-[calc(100vh-4.5rem)] lg:overflow-y-auto lg:border-t-0 lg:border-l"
           aria-label="Slide settings"
         >
           {selected ? (

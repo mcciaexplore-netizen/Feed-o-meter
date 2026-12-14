@@ -84,7 +84,7 @@ erDiagram
   decks ||--o{ event_feedback_forms : "made from"
   trainers ||--o{ trainer_view_tokens : "read-only links"
 
-  programs { char36 id PK; varchar external_program_id UK; char36 company_id FK; date start_date; date end_date; varchar status }
+  programs { char36 id PK; varchar external_program_id UK; char36 company_id FK "optional"; date start_date; date end_date; varchar status }
   participants { char36 id PK; varchar external_participant_id UK; char10 mobile "indexed, not unique"; varchar full_name; varchar source }
   program_participants { char36 id PK; char36 program_id FK; char36 participant_id FK; varchar external_registration_id "group label, not unique"; varchar access_token UK; bool needs_review; char36 linked_into_id FK }
   event_feedback_forms { char36 id PK; bigint event_id UK; char36 program_id FK; json screens; int highest_question_id }
@@ -157,19 +157,19 @@ The average rating shown in the trainer list is computed: the average of every `
 
 ### `programs`: one CBP training for one company
 
-| Column                 | Type                           | Notes                                              |
-| ---------------------- | ------------------------------ | -------------------------------------------------- |
-| id                     | id PK                          |                                                    |
-| external_program_id    | VARCHAR(100), unique, nullable | The program's ID in the registration portal        |
-| title                  | VARCHAR(200)                   | "Effective Communication"                          |
-| company_id             | id FK → companies              | The client                                         |
-| start_date, end_date   | DATE                           | `CHECK end_date >= start_date`                     |
-| venue                  | VARCHAR(255)                   |                                                    |
-| delivery_mode          | VARCHAR(16)                    |                                                    |
-| status                 | VARCHAR(16)                    |                                                    |
-| show_client_logo       | bool                           | Show the client logo on slides, phones and reports |
-| created_by             | id FK → admin_users            |                                                    |
-| created_at, updated_at | time                           |                                                    |
+| Column                 | Type                            | Notes                                                                             |
+| ---------------------- | ------------------------------- | --------------------------------------------------------------------------------- |
+| id                     | id PK                           |                                                                                   |
+| external_program_id    | VARCHAR(100), unique, nullable  | The program's ID in the registration portal                                       |
+| title                  | VARCHAR(200)                    | "Effective Communication"                                                         |
+| company_id             | id FK → companies, **nullable** | Optional. Programs that come from the events system have no company               |
+| start_date, end_date   | DATE                            | `CHECK end_date >= start_date`                                                    |
+| venue                  | VARCHAR(255)                    |                                                                                   |
+| delivery_mode          | VARCHAR(16)                     |                                                                                   |
+| status                 | VARCHAR(16)                     |                                                                                   |
+| show_client_logo       | bool, default false             | Show the client logo on slides, phones and reports (only when there is a company) |
+| created_by             | id FK → admin_users             |                                                                                   |
+| created_at, updated_at | time                            |                                                                                   |
 
 ### `program_trainers`: trainers of a program
 
@@ -456,6 +456,18 @@ The link `{app}/t/{token}` opens that trainer's own combined report, never parti
 
 The Development Team stores each answer with its `question_id`; this table says what that number means. Reports of emailed feedback join through it.
 
+### `event_feedback_stats`: the live counter of an event's emailed feedback
+
+| Column             | Type               | Notes                                                                                                                           |
+| ------------------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| event_id           | BIGINT UNSIGNED PK | The MCCIA event id (digits) = `programs.external_program_id`. No foreign key: the counter can exist before the event was synced |
+| total              | INT                | How many feedbacks were accepted by the Development Team API. `CHECK total >= 0`                                                |
+| per_question       | JSON object        | `question_id` → how many feedbacks answered it, for example `{"1": 12, "2": 12}`                                                |
+| last_submission_at | time, nullable     |                                                                                                                                 |
+| updated_at         | time               |                                                                                                                                 |
+
+Only numbers are kept: no names, no answers and no tokens. See [EVENTS-SYNC.md](EVENTS-SYNC.md).
+
 ## Indexes
 
 All the indexes the build prompt asked for are included, plus a few more:
@@ -483,29 +495,29 @@ Validation rules for answers are in BACKEND-RULES.md.
 <!-- GENERATED:slide-json START -->
 <!-- generated by `npm run docs` from src/lib/schemas/slides.ts; do not edit by hand -->
 
-| Slide type (`slides.type`) | Label               | Default `slides.settings`                                                                                                                                                                                                                                | `responses.answer` shape                      |
-| -------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| `multiple_choice`          | Multiple choice     | `{"required":false,"show_results_on_phones":true,"hide_results_until_reveal":false,"allow_change_answer":true,"multi_select":false,"max_selections":null,"chart_type":"bars"}`                                                                           | `{"option_ids":["<option_id>"]}`              |
-| `word_cloud`               | Word cloud          | `{"required":false,"show_results_on_phones":true,"hide_results_until_reveal":false,"allow_change_answer":true,"max_entries":3,"max_words_per_entry":3,"profanity_filter":true}`                                                                          | `{"words":["..."]}`                           |
-| `open_ended`               | Open ended          | `{"required":false,"show_results_on_phones":true,"hide_results_until_reveal":false,"allow_change_answer":true,"char_limit":250,"display":"cards","moderation":false,"show_names_on_projector":false}`                                                    | `{"text":"..."}`                              |
-| `scales`                   | Scales              | `{"required":false,"show_results_on_phones":true,"hide_results_until_reveal":false,"allow_change_answer":true,"min":1,"max":5,"min_label":"Poor","max_label":"Excellent","report_role":"none"}`                                                          | `{"ratings":{"<statement_option_id>":4}}`     |
-| `ranking`                  | Ranking             | `{"required":false,"show_results_on_phones":true,"hide_results_until_reveal":false,"allow_change_answer":true}`                                                                                                                                          | `{"order":["<option_id>","..."]}`             |
-| `qna`                      | Q&A                 | `{"required":false,"show_results_on_phones":true,"hide_results_until_reveal":false,"allow_change_answer":true,"moderation":false,"allow_upvotes":true,"show_names_on_projector":false,"max_questions_per_participant":5,"char_limit":200}`               | uses `qna_questions`                          |
-| `hundred_points`           | 100 points          | `{"required":false,"show_results_on_phones":true,"hide_results_until_reveal":false,"allow_change_answer":true,"total_points":100}`                                                                                                                       | `{"points":{"<option_id>":40}}`               |
-| `grid_2x2`                 | 2 x 2 grid          | `{"required":false,"show_results_on_phones":true,"hide_results_until_reveal":false,"allow_change_answer":true,"min":0,"max":10,"x_label":"Effort","y_label":"Impact","x_min_label":"Low","x_max_label":"High","y_min_label":"Low","y_max_label":"High"}` | `{"positions":{"<option_id>":{"x":7,"y":3}}}` |
-| `guess_number`             | Guess the number    | `{"required":false,"show_results_on_phones":true,"hide_results_until_reveal":false,"allow_change_answer":true,"min":0,"max":100,"step":1,"correct_value":null}`                                                                                          | `{"value":42}`                                |
-| `quick_form`               | Quick form          | `{"required":false,"show_results_on_phones":true,"hide_results_until_reveal":false,"allow_change_answer":true}`                                                                                                                                          | `{"fields":{"<field_option_id>":"value"}}`    |
-| `quiz_select`              | Quiz: select answer | `{"required":false,"show_results_on_phones":true,"hide_results_until_reveal":false,"allow_change_answer":false,"points_enabled":true,"speed_bonus":true}`                                                                                                | `{"option_ids":["<option_id>"]}`              |
-| `quiz_type_answer`         | Quiz: type answer   | `{"required":false,"show_results_on_phones":true,"hide_results_until_reveal":false,"allow_change_answer":false,"points_enabled":true,"speed_bonus":true,"max_length":60}`                                                                                | `{"text":"..."}`                              |
-| `leaderboard`              | Leaderboard         | `{"top_n":10,"is_final":false}`                                                                                                                                                                                                                          | no answers                                    |
-| `heading`                  | Heading             | `{}`                                                                                                                                                                                                                                                     | no answers                                    |
-| `paragraph`                | Paragraph           | `{}`                                                                                                                                                                                                                                                     | no answers                                    |
-| `bullets`                  | Bullets             | `{"items":[]}`                                                                                                                                                                                                                                           | no answers                                    |
-| `image`                    | Image               | `{"caption":""}`                                                                                                                                                                                                                                         | no answers                                    |
-| `video`                    | Video               | `{"video_url":""}`                                                                                                                                                                                                                                       | no answers                                    |
-| `big_number`               | Big number          | `{"number":"100%","label":""}`                                                                                                                                                                                                                           | no answers                                    |
-| `quote`                    | Quote               | `{"author":""}`                                                                                                                                                                                                                                          | no answers                                    |
-| `join_instructions`        | Join instructions   | `{}`                                                                                                                                                                                                                                                     | no answers                                    |
+| Slide type (`slides.type`) | Label | Default `slides.settings` | `responses.answer` shape |
+|---|---|---|---|
+| `multiple_choice` | Multiple choice | `{"required":false,"show_results_on_phones":true,"hide_results_until_reveal":false,"allow_change_answer":true,"multi_select":false,"max_selections":null,"chart_type":"bars"}` | `{"option_ids":["<option_id>"]}` |
+| `word_cloud` | Word cloud | `{"required":false,"show_results_on_phones":true,"hide_results_until_reveal":false,"allow_change_answer":true,"max_entries":3,"max_words_per_entry":3,"profanity_filter":true}` | `{"words":["..."]}` |
+| `open_ended` | Open ended | `{"required":false,"show_results_on_phones":true,"hide_results_until_reveal":false,"allow_change_answer":true,"char_limit":250,"display":"cards","moderation":false,"show_names_on_projector":false}` | `{"text":"..."}` |
+| `scales` | Scales | `{"required":false,"show_results_on_phones":true,"hide_results_until_reveal":false,"allow_change_answer":true,"min":1,"max":5,"min_label":"Poor","max_label":"Excellent","report_role":"none"}` | `{"ratings":{"<statement_option_id>":4}}` |
+| `ranking` | Ranking | `{"required":false,"show_results_on_phones":true,"hide_results_until_reveal":false,"allow_change_answer":true}` | `{"order":["<option_id>","..."]}` |
+| `qna` | Q&A | `{"required":false,"show_results_on_phones":true,"hide_results_until_reveal":false,"allow_change_answer":true,"moderation":false,"allow_upvotes":true,"show_names_on_projector":false,"max_questions_per_participant":5,"char_limit":200}` | uses `qna_questions` |
+| `hundred_points` | 100 points | `{"required":false,"show_results_on_phones":true,"hide_results_until_reveal":false,"allow_change_answer":true,"total_points":100}` | `{"points":{"<option_id>":40}}` |
+| `grid_2x2` | 2 x 2 grid | `{"required":false,"show_results_on_phones":true,"hide_results_until_reveal":false,"allow_change_answer":true,"min":0,"max":10,"x_label":"Effort","y_label":"Impact","x_min_label":"Low","x_max_label":"High","y_min_label":"Low","y_max_label":"High"}` | `{"positions":{"<option_id>":{"x":7,"y":3}}}` |
+| `guess_number` | Guess the number | `{"required":false,"show_results_on_phones":true,"hide_results_until_reveal":false,"allow_change_answer":true,"min":0,"max":100,"step":1,"correct_value":null}` | `{"value":42}` |
+| `quick_form` | Quick form | `{"required":false,"show_results_on_phones":true,"hide_results_until_reveal":false,"allow_change_answer":true}` | `{"fields":{"<field_option_id>":"value"}}` |
+| `quiz_select` | Quiz: select answer | `{"required":false,"show_results_on_phones":true,"hide_results_until_reveal":false,"allow_change_answer":false,"points_enabled":true,"speed_bonus":true}` | `{"option_ids":["<option_id>"]}` |
+| `quiz_type_answer` | Quiz: type answer | `{"required":false,"show_results_on_phones":true,"hide_results_until_reveal":false,"allow_change_answer":false,"points_enabled":true,"speed_bonus":true,"max_length":60}` | `{"text":"..."}` |
+| `leaderboard` | Leaderboard | `{"top_n":10,"is_final":false}` | no answers |
+| `heading` | Heading | `{}` | no answers |
+| `paragraph` | Paragraph | `{}` | no answers |
+| `bullets` | Bullets | `{"items":[]}` | no answers |
+| `image` | Image | `{"caption":""}` | no answers |
+| `video` | Video | `{"video_url":""}` | no answers |
+| `big_number` | Big number | `{"number":"100%","label":""}` | no answers |
+| `quote` | Quote | `{"author":""}` | no answers |
+| `join_instructions` | Join instructions | `{}` | no answers |
 
 Option kinds used per type (`slide_options.kind`):
 

@@ -11,6 +11,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
+import http from "node:http";
 import path from "node:path";
 
 const PORT = Number(process.argv[2] ?? 3100);
@@ -58,11 +59,97 @@ async function req(
   return { status: res.status, json, headers: res.headers, text };
 }
 
+// ---------- pretend servers: the MCCIA events system and the Development Team's feedback API ----------
+const EVENTS_PORT = PORT + 1;
+const DEVTEAM_PORT = PORT + 2;
+const GOOD_TOKEN = "smoke-good-token-0001";
+const day = (n: number) => new Date(Date.now() + 5.5 * 3600_000 + n * 864e5).toISOString().slice(0, 10);
+const stub = {
+  eventTitle: "Smoke Effective Communication",
+  saves: [] as { event_id: number; participant_id: number; ids: number[] }[],
+};
+type StubBody = {
+  token?: string;
+  event_id: number;
+  participant_id: number;
+  responses: { question_id: number }[];
+} | null;
+function listen(
+  port: number,
+  handler: (url: string, method: string, body: StubBody) => { status: number; json: unknown },
+) {
+  return new Promise<http.Server>((resolve) => {
+    const s = http.createServer((req, res) => {
+      let raw = "";
+      req.on("data", (c) => (raw += c));
+      req.on("end", () => {
+        let body: StubBody = null;
+        try {
+          body = raw ? (JSON.parse(raw) as StubBody) : null;
+        } catch {
+          /* not JSON */
+        }
+        const out = handler(req.url ?? "", req.method ?? "GET", body);
+        res.writeHead(out.status, { "content-type": "application/json" });
+        res.end(JSON.stringify(out.json));
+      });
+    });
+    s.listen(port, "127.0.0.1", () => resolve(s));
+  });
+}
+const stubServers: http.Server[] = [];
+async function startStubs() {
+  stubServers.push(
+    await listen(EVENTS_PORT, (url) =>
+      url.startsWith("/events/")
+        ? {
+            status: 200,
+            json: {
+              count: 4,
+              next: null,
+              results: [
+                {
+                  event_id: 7001,
+                  title: stub.eventTitle,
+                  start_date: day(-1),
+                  end_date: day(1),
+                  venue: "MCCIA Trade Tower, Pune",
+                },
+                {
+                  event_id: 7002,
+                  title: "Smoke Online Workshop",
+                  start_date: day(10),
+                  end_date: day(10),
+                  mode: "Online",
+                },
+                { event_id: 7003, title: "Smoke Past Programme", start_date: day(-30), end_date: day(-29) },
+                { event_id: "not-a-number", title: "Broken record", start_date: day(2) },
+              ],
+            },
+          }
+        : { status: 404, json: { detail: "not found" } },
+    ),
+    await listen(DEVTEAM_PORT, (url, _m, b) => {
+      if (url === "/response/save/") {
+        if (b?.token !== GOOD_TOKEN)
+          return { status: 403, json: { success: false, message: "Invalid feedback link." } };
+        stub.saves.push({
+          event_id: b.event_id,
+          participant_id: b.participant_id,
+          ids: b.responses.map((r) => r.question_id),
+        });
+        return { status: 200, json: { success: true, status: "Completed" } };
+      }
+      return { status: 404, json: { success: false } };
+    }),
+  );
+}
+
 // ---------- starting and stopping the built app ----------
 let server: ChildProcess | null = null;
 let serverLog = "";
 
-async function start(): Promise<void> {
+async function start(withStubs = false): Promise<void> {
   const nextBin = path.join(ROOT, "node_modules", "next", "dist", "bin", "next");
   const env: Record<string, string | undefined> = {
     ...process.env,
@@ -73,8 +160,11 @@ async function start(): Promise<void> {
     MCCIA_ADMIN_PASSWORD: ADMIN.password,
     MCCIA_ADMIN_NAME: ADMIN.name,
     PORTAL_API_KEY: PORTAL_KEY,
-    DEVTEAM_API_BASE_URL: "",
+    DEVTEAM_API_BASE_URL: withStubs ? `http://127.0.0.1:${DEVTEAM_PORT}` : "",
     DEVTEAM_APP_KEY: "",
+    EVENTS_API_URL: withStubs ? `http://127.0.0.1:${EVENTS_PORT}/events/` : "",
+    EVENTS_API_KEY: "",
+    EVENTS_SYNC_MINUTES: "0", // only when Sync is pressed, so the checks are exact
     NODE_NO_WARNINGS: "1",
   };
   server = spawn(process.execPath, [nextBin, "start", "-H", "127.0.0.1", "-p", String(PORT)], {
@@ -168,6 +258,17 @@ async function firstRun() {
     "the two starting templates are there",
     tpls.length === 2 && !!fbTpl && tpls.some((d) => /Quiz template/.test(d.title)),
     tpls.map((t) => t.title),
+  );
+
+  const noAddress = await req("POST", "/events/sync", { admin: A });
+  check(
+    "Sync says the events address is missing (503 EVENTS_NOT_CONFIGURED) and creates nothing",
+    noAddress.status === 503 && noAddress.json.error.code === "EVENTS_NOT_CONFIGURED",
+    noAddress.json,
+  );
+  check(
+    "the sync status says 'not connected yet'",
+    (await req("GET", "/events/sync", { admin: A })).json?.configured === false,
   );
 
   console.log("Company, program, participants (the registration portal)");
@@ -323,21 +424,159 @@ async function afterRestart(k: { A: string; P: string; S: string; link0: string 
   check("the database file exists", fs.existsSync(path.join(dataDir, "mccia.db")));
 }
 
+/** Events from the MCCIA website become programs; the main-screen counter counts accepted feedbacks. */
+async function eventsAndCounter(k: { A: string }) {
+  const A = k.A;
+  console.log("Events from the MCCIA website (Sync)");
+  const status = await req("GET", "/events/sync", { admin: A });
+  check(
+    "the sync status shows the events address is set",
+    status.status === 200 && status.json.configured === true && status.json.source === "events_api",
+    status.json,
+  );
+  const before = (await req("GET", "/programs", { admin: A })).json.total as number;
+  const first = await req("POST", "/events/sync", { admin: A });
+  check(
+    "Sync makes 3 programs and skips the broken event (4 received)",
+    first.status === 200 &&
+      first.json.ok === true &&
+      first.json.fetched === 4 &&
+      first.json.created === 3 &&
+      first.json.skipped === 1 &&
+      first.json.problems.length === 1,
+    first.json,
+  );
+  const list = (await req("GET", "/programs?page_size=100", { admin: A })).json;
+  check("3 more programs are listed", list.total === before + 3, list.total);
+  const byEvent = (id: string) => (list.items as Row[]).find((p) => p.external_program_id === id);
+  const p7001 = byEvent("7001");
+  check(
+    "the event's details came across (title, venue, ongoing) and it has no company",
+    !!p7001 &&
+      p7001.title === stub.eventTitle &&
+      p7001.venue === "MCCIA Trade Tower, Pune" &&
+      p7001.status === "ongoing" &&
+      p7001.company_id === null &&
+      p7001.company === null,
+    p7001,
+  );
+  check(
+    "an online event is marked online, a past one completed",
+    byEvent("7002")?.delivery_mode === "online" && byEvent("7003")?.status === "completed",
+    [byEvent("7002")?.delivery_mode, byEvent("7003")?.status],
+  );
+  const second = await req("POST", "/events/sync", { admin: A });
+  check(
+    "pressing Sync again changes nothing (nothing doubled)",
+    second.status === 200 && second.json.created === 0 && second.json.updated === 0 && second.json.unchanged === 3,
+    second.json,
+  );
+  stub.eventTitle = "Smoke Effective Communication (edited on the website)";
+  const third = await req("POST", "/events/sync", { admin: A });
+  const after = (await req("GET", "/programs?page_size=100", { admin: A })).json.items as Row[];
+  check(
+    "an edit on the website reaches the program (1 updated, same program, no duplicate)",
+    third.json.updated === 1 &&
+      after.filter((p) => p.external_program_id === "7001").length === 1 &&
+      after.find((p) => p.external_program_id === "7001")?.title === stub.eventTitle,
+    third.json,
+  );
+  const sPage = (await req("GET", "/events/sync", { admin: A })).json;
+  check(
+    "the status remembers the last Sync",
+    sPage.last?.ok === true && sPage.last?.trigger === "button" && sPage.last?.by === ADMIN.name,
+    sPage.last,
+  );
+
+  console.log("The live counter for the main screen");
+  const dtSave = (token: string, participant: number, ids: number[]) =>
+    req("POST", "/response/save", {
+      base: `${BASE}/api/devteam`,
+      body: {
+        event_id: 7001,
+        participant_id: participant,
+        token,
+        responses: ids.map((q) => ({ question_id: q, answer: "4" })),
+      },
+    });
+  check("the main screen needs a sign-in", (await req("GET", "/event-feedback/7001/screen")).status === 401);
+  const zero = await req("GET", "/event-feedback/7001/screen", { admin: A });
+  check("it starts at zero", zero.status === 200 && zero.json.total === 0, zero.json);
+  check("the screen shows the event's title", zero.json.event_title === stub.eventTitle, zero.json.event_title);
+  const s1 = await dtSave(GOOD_TOKEN, 11, [1, 2, 3]);
+  check("a feedback sent through the app is accepted", s1.status === 200 && s1.json.success === true, s1.json);
+  const s2 = await dtSave(GOOD_TOKEN, 12, [1, 2]);
+  check("a second feedback is accepted", s2.status === 200, s2.json);
+  const bad = await dtSave("a-wrong-token-1234", 13, [1]);
+  check("a wrong link is refused by the Development Team's API", bad.status === 403, bad.status);
+  const live = (await req("GET", "/event-feedback/7001/screen", { admin: A })).json;
+  const count = (id: number) => (live.questions as Row[]).find((q) => q.question_id === id)?.count;
+  check("the counter went up by one per accepted feedback only (2, not 3)", live.total === 2, live.total);
+  check("per question: Q1 = 2, Q2 = 2, Q3 = 1", count(1) === 2 && count(2) === 2 && count(3) === 1, live.questions);
+  check(
+    "the Development Team's API received the answers (nothing was kept back)",
+    stub.saves.length === 2 && stub.saves[0].ids.join() === "1,2,3" && stub.saves[1].participant_id === 12,
+    stub.saves,
+  );
+  check(
+    "there is no view switch any more (PUT on the screen is refused)",
+    (await req("PUT", "/event-feedback/7001/screen", { admin: A, body: { mode: "questions" } })).status >= 400,
+  );
+  check(
+    "a bad event number is not found",
+    (await req("GET", "/event-feedback/abc/screen", { admin: A })).status === 404,
+  );
+  check(
+    "the main screen page opens",
+    /text\/html/.test((await req("GET", "/present/event/7001", { base: BASE })).headers.get("content-type") ?? ""),
+  );
+}
+
+async function eventsAfterRestart() {
+  console.log("After another restart: events and counter");
+  const login = await req("POST", "/auth/login", {
+    body: { email: ADMIN.email, password: ADMIN.password },
+    ip: "10.3.0.1",
+  });
+  const A = login.json.token as string;
+  const programs = (await req("GET", "/programs?page_size=100", { admin: A })).json.items as Row[];
+  check(
+    "the 3 programs from Sync are still there, once each",
+    ["7001", "7002", "7003"].every((id) => programs.filter((p) => p.external_program_id === id).length === 1),
+    programs.map((p) => p.external_program_id),
+  );
+  const live = (await req("GET", "/event-feedback/7001/screen", { admin: A })).json;
+  check("the counter kept its 2 feedbacks", live.total === 2, live);
+  const reset = await req("POST", "/event-feedback/7001/screen/reset", { admin: A });
+  check(
+    "'Start the count again' sets it to zero",
+    reset.status === 200 && reset.json.total === 0 && reset.json.questions.every((q: Row) => q.count === 0),
+    reset.json,
+  );
+}
+
 async function main() {
   console.log(`Production smoke test (built app on port ${PORT}, temporary database in ${dataDir})\n`);
   try {
+    await startStubs();
     await start();
     const k = await firstRun();
     // the app saves within a fraction of a second; wait, then stop it like a restart would
     await new Promise((r) => setTimeout(r, 1500));
     await stop();
-    await start();
+    await start(true); // now with the pretend events system and Development Team API
     await afterRestart(k);
+    await eventsAndCounter(k);
+    await new Promise((r) => setTimeout(r, 1500));
+    await stop();
+    await start(true);
+    await eventsAfterRestart();
   } catch (e) {
     failures++;
     console.log("  FAIL the test could not finish:", e instanceof Error ? e.message : e);
   } finally {
     await stop();
+    for (const srv of stubServers) srv.close();
     try {
       fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
     } catch {

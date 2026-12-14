@@ -63,7 +63,7 @@ function Body({ report: r }: { report: SessionReport }) {
     <>
       <PrintHeader
         title={`${r.session.title}: session report`}
-        subtitle={`${r.program.title} · ${r.program.company.name}`}
+        subtitle={r.program.company ? `${r.program.title} · ${r.program.company.name}` : r.program.title}
         client={r.program.show_client_logo ? r.program.company : null}
       />
       <Link
@@ -80,7 +80,8 @@ function Body({ report: r }: { report: SessionReport }) {
             <Badge tone="navy">{r.session.pace_mode === "presenter" ? "Presenter-paced" : "Self-paced"}</Badge>
           </div>
           <p className="mt-1 text-sm text-ink-600">
-            {r.program.company.name} · {r.program.title} · report made {formatDateTime(r.generated_at)}
+            {r.program.company ? `${r.program.company.name} · ` : ""}
+            {r.program.title} · report made {formatDateTime(r.generated_at)}
           </p>
         </div>
         <ExportBar>

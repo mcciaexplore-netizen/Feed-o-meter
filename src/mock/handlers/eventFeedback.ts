@@ -8,6 +8,7 @@ import type { EventFeedbackSetup } from "@/lib/schemas";
 import type { EventFeedbackForm } from "@/lib/schemas";
 import type { EventFeedbackFormRow, MockDb, ProgramRow } from "../db";
 import { buildEventForm, eventIdOf, highestQuestionId } from "../eventForm";
+import { eventScreen, resetEventScreen } from "../eventStats";
 import { MockError } from "../http";
 import { audit } from "../util";
 import type { Handler } from "./admin";
@@ -18,6 +19,13 @@ function publicForm(row: EventFeedbackFormRow): EventFeedbackForm {
   void _p;
   void _h;
   return form;
+}
+
+/** The event id in a counter address: digits only. */
+function screenEventId(raw: string | undefined): number {
+  if (!raw || !/^\d{1,12}$/.test(raw) || Number(raw) < 1)
+    throw new MockError("NOT_FOUND", "This event id is not valid.");
+  return Number(raw);
 }
 
 function need<T>(x: T | undefined, message?: string): T {
@@ -79,6 +87,10 @@ export const eventFeedbackHandlers: Partial<Record<EndpointId, Handler>> = {
     });
     return setupOf(d, program);
   },
+
+  // ---------- the live counter for the main screen ----------
+  eventScreen: ({ d, params }) => eventScreen(d, screenEventId(params.eventId)),
+  resetEventScreen: ({ d, params, admin }) => resetEventScreen(d, screenEventId(params.eventId), admin!.id),
 
   eventFeedbackForm: ({ d, params }) => {
     const eventId = Number(params.eventId);

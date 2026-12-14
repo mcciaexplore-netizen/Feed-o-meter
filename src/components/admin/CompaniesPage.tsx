@@ -45,7 +45,6 @@ export function CompaniesPage() {
     <>
       <PageHeader
         title="Companies"
-        description="Client companies whose employees attend programs."
         actions={canEdit && <Button onClick={() => setEditing("new")}>New company</Button>}
       />
       <Card>

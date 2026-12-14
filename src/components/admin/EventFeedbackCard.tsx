@@ -72,6 +72,31 @@ export function EventFeedbackCard({ program }: { program: Program }) {
                 Link format: <code>/{eventId}/&lt;participant id&gt;?token=…</code>
               </p>
             )}
+            {eventId && (
+              <div className="space-y-2 rounded-lg bg-navy-50 p-3">
+                <p className="font-medium text-navy-900">Main screen at the event</p>
+                <p className="text-ink-600">
+                  Shows everyone in the room how many feedbacks have come in, going up by one for each. The
+                  presenter&apos;s page shows the same number and how many answered each question.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <a
+                    href={`/present/event/${eventId}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex h-8 items-center rounded-full bg-navy-900 px-3.5 text-sm font-medium text-white hover:bg-navy-800"
+                  >
+                    Open the main screen
+                  </a>
+                  <Link
+                    href={`/present/event/${eventId}/presenter`}
+                    className="inline-flex h-8 items-center rounded-full bg-white px-3.5 text-sm font-medium text-navy-900 ring-1 ring-ink-300 ring-inset hover:bg-ink-50"
+                  >
+                    Presenter&apos;s page
+                  </Link>
+                </div>
+              </div>
+            )}
             {form && (
               <div>
                 <p className="font-medium text-ink-900">{form.title}</p>

@@ -1,50 +1,46 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { companiesApi, programsApi, trainersApi } from "@/lib/api";
+import { programsApi, trainersApi } from "@/lib/api";
 import { qk } from "@/lib/api/keys";
-import { ProgramStatus } from "@/lib/schemas";
+import { ProgramStatus, type Program } from "@/lib/schemas";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { formatDateRange } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { Card, EmptyState, ErrorNotice, Skeleton } from "@/components/ui/Card";
 import { SelectField, TextField } from "@/components/ui/Field";
 import { PageHeader } from "./AdminShell";
-import { ProgramDialog } from "./ProgramDialog";
+import { ProgramFeedbackDialog } from "./ProgramFeedbackDialog";
 import { PROGRAM_STATUS_LABEL, ProgramStatusBadge } from "./programUi";
 import { SearchInput, Table, Td, Th, errorMessage } from "./common";
 
 export function ProgramsPage() {
   const { can } = useAuth();
   const router = useRouter();
-  const [filters, setFilters] = useState({ q: "", company_id: "", trainer_id: "", status: "", from: "", to: "" });
-  const [creating, setCreating] = useState(false);
+  const [filters, setFilters] = useState({ q: "", trainer_id: "", status: "", from: "", to: "" });
+  const [questionsOf, setQuestionsOf] = useState<Program | null>(null);
+  // coming back from the question editor (?feedback=<program id>): open that program's window again
+  const backFromEditor = useSearchParams().get("feedback");
   const query = Object.fromEntries(Object.entries(filters).filter(([, v]) => v)) as Record<string, string>;
   const list = useQuery({
     queryKey: qk.programs(query),
     queryFn: () => programsApi.list({ ...query, page_size: 200 } as never),
   });
-  const companies = useQuery({
-    queryKey: qk.companies({ all: true }),
-    queryFn: () => companiesApi.list({ page_size: 200 }),
-  });
   const trainers = useQuery({
     queryKey: qk.trainers({ all: true }),
     queryFn: () => trainersApi.list({ page_size: 200 }),
   });
+  const reopened = backFromEditor ? (list.data?.items.find((p) => p.id === backFromEditor) ?? null) : null;
+  const windowFor = questionsOf ?? reopened;
   const set = (k: keyof typeof filters) => (v: string) => setFilters((f) => ({ ...f, [k]: v }));
   const filtered = Object.values(filters).some(Boolean);
 
   return (
     <>
-      <PageHeader
-        title="Programs"
-        description="Capacity Building Programs: one training for one company."
-        actions={can("super_admin", "admin") && <Button onClick={() => setCreating(true)}>New program</Button>}
-      />
+      <PageHeader title="Programs" />
       <Card>
         <div className="grid gap-3 border-b border-ink-100 p-4 md:grid-cols-3 lg:grid-cols-6">
           <SearchInput
@@ -52,16 +48,8 @@ export function ProgramsPage() {
             onChange={set("q")}
             placeholder="Search title"
             label="Search programs"
-            className="self-end lg:col-span-2"
+            className="self-end lg:col-span-3"
           />
-          <SelectField label="Company" value={filters.company_id} onChange={(e) => set("company_id")(e.target.value)}>
-            <option value="">All companies</option>
-            {companies.data?.items.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </SelectField>
           <SelectField label="Trainer" value={filters.trainer_id} onChange={(e) => set("trainer_id")(e.target.value)}>
             <option value="">All trainers</option>
             {trainers.data?.items.map((t) => (
@@ -87,7 +75,7 @@ export function ProgramsPage() {
               <Button
                 size="sm"
                 variant="ghost"
-                onClick={() => setFilters({ q: "", company_id: "", trainer_id: "", status: "", from: "", to: "" })}
+                onClick={() => setFilters({ q: "", trainer_id: "", status: "", from: "", to: "" })}
               >
                 Clear filters
               </Button>
@@ -104,23 +92,16 @@ export function ProgramsPage() {
             <Skeleton className="w-2/3" />
           </div>
         ) : list.data.items.length === 0 ? (
-          <EmptyState
-            title={filtered ? "No programs match these filters" : "No programs yet"}
-            body={filtered ? undefined : "Create a program, then add sessions and participants to it."}
-            action={
-              !filtered && can("super_admin", "admin") && <Button onClick={() => setCreating(true)}>New program</Button>
-            }
-          />
+          <EmptyState title={filtered ? "No programs match these filters" : "No programs yet"} />
         ) : (
           <Table>
             <thead className="border-b border-ink-100">
               <tr>
                 <Th>Program</Th>
-                <Th>Company</Th>
                 <Th>Dates</Th>
                 <Th>Trainers</Th>
                 <Th className="text-right">Participants</Th>
-                <Th className="text-right">Sessions</Th>
+                <Th>Feedback questions</Th>
                 <Th>Status</Th>
               </tr>
             </thead>
@@ -143,11 +124,33 @@ export function ProgramsPage() {
                       <span className="block text-xs text-ink-500">{p.external_program_id}</span>
                     )}
                   </Td>
-                  <Td>{p.company.name}</Td>
                   <Td className="whitespace-nowrap">{formatDateRange(p.start_date, p.end_date)}</Td>
                   <Td>{p.trainers.map((t) => t.name).join(", ") || "–"}</Td>
                   <Td className="text-right tabular-nums">{p.participant_count}</Td>
-                  <Td className="text-right tabular-nums">{p.session_count}</Td>
+                  <Td>
+                    {p.feedback_form ? (
+                      <>
+                        <span className="block font-medium text-ink-900">{p.feedback_form.title}</span>
+                        <span className="block text-xs text-ink-500">
+                          {p.feedback_form.question_count} question{p.feedback_form.question_count === 1 ? "" : "s"}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="block text-amber-800">Not chosen yet</span>
+                    )}
+                    {can("super_admin", "admin") && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setQuestionsOf(p);
+                        }}
+                        className="mt-1 text-sm font-medium text-brand-600 hover:underline"
+                      >
+                        {p.feedback_form ? "Choose or edit" : "Choose template"}
+                      </button>
+                    )}
+                  </Td>
                   <Td>
                     <ProgramStatusBadge status={p.status} />
                   </Td>
@@ -157,11 +160,14 @@ export function ProgramsPage() {
           </Table>
         )}
       </Card>
-      {creating && (
-        <ProgramDialog
-          program={null}
-          onClose={() => setCreating(false)}
-          onSaved={(p) => router.push(`/admin/programs/${p.id}`)}
+      {windowFor && (
+        <ProgramFeedbackDialog
+          key={windowFor.id}
+          program={windowFor}
+          onClose={() => {
+            setQuestionsOf(null);
+            if (backFromEditor) router.replace("/admin/programs");
+          }}
         />
       )}
     </>

@@ -7,6 +7,7 @@ import { Logo } from "@/components/brand/Logo";
 import { Spinner } from "@/components/ui/Spinner";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { cn } from "@/lib/cn";
+import { EventSyncButton } from "./EventSyncButton";
 
 /** Nav items. `phase` marks screens that are built in a later phase (shown disabled until then). */
 const NAV: { href: string; label: string; phase?: number; only?: "super_admin" }[] = [
@@ -75,6 +76,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
           {children}
         </main>
       </div>
+      <EventSyncButton />
     </div>
   );
 }

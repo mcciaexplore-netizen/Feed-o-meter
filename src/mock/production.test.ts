@@ -333,7 +333,7 @@ describe("the SQLite database", () => {
     restored.close();
   });
 
-  it("holds a whole demo dataset and gives it back exactly (all 25 tables)", () => {
+  it("holds a whole demo dataset and gives it back exactly (all 26 tables)", () => {
     const demo = buildSeed();
     const a = openSqlite(file(), () => demo);
     a.close();
@@ -341,7 +341,7 @@ describe("the SQLite database", () => {
       throw new Error("no");
     });
     expect(b.data).toEqual(demo);
-    expect(COLLECTIONS).toHaveLength(25);
+    expect(COLLECTIONS).toHaveLength(26);
     b.close();
   });
 });

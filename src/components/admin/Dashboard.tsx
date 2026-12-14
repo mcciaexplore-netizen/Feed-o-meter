@@ -15,7 +15,7 @@ export function Dashboard() {
 
   return (
     <>
-      <PageHeader title="Dashboard" description="Live and upcoming sessions, and how programs are going." />
+      <PageHeader title="Dashboard" />
       {q.isError ? (
         <ErrorNotice
           message={isApiError(q.error) ? q.error.userMessage : "Could not load the dashboard."}
@@ -91,7 +91,7 @@ function SessionList({
         <EmptyState title={empty} />
       ) : (
         <ul className="divide-y divide-ink-100">
-          {items.map(({ session, program_title, company_name }) => (
+          {items.map(({ session, program_title }) => (
             <li key={session.id} className="flex items-center justify-between gap-3 px-5 py-3">
               <div className="min-w-0">
                 <p className="truncate font-medium text-navy-900">
@@ -103,9 +103,7 @@ function SessionList({
                     session.title
                   )}
                 </p>
-                <p className="truncate text-sm text-ink-500">
-                  {program_title} · {company_name}
-                </p>
+                <p className="truncate text-sm text-ink-500">{program_title}</p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <Badge tone="neutral">{session.pace_mode === "presenter" ? "Presenter-paced" : "Self-paced"}</Badge>
@@ -160,9 +158,6 @@ function RecentPrograms({ programs, loading }: { programs?: Program[]; loading: 
                   Program
                 </th>
                 <th scope="col" className="px-5 py-2 font-medium">
-                  Company
-                </th>
-                <th scope="col" className="px-5 py-2 font-medium">
                   Dates
                 </th>
                 <th scope="col" className="px-5 py-2 font-medium">
@@ -184,7 +179,6 @@ function RecentPrograms({ programs, loading }: { programs?: Program[]; loading: 
                       {p.title}
                     </Link>
                   </td>
-                  <td className="px-5 py-3">{p.company.name}</td>
                   <td className="px-5 py-3 whitespace-nowrap">{formatDateRange(p.start_date, p.end_date)}</td>
                   <td className="px-5 py-3">{p.trainers.map((t) => t.name).join(", ") || "–"}</td>
                   <td className="px-5 py-3 text-right tabular-nums">{p.participant_count}</td>

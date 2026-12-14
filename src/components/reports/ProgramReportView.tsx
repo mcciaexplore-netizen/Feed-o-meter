@@ -48,7 +48,7 @@ function Body({
     <div>
       <PrintHeader
         title={`${r.program.title}: program report`}
-        subtitle={r.program.company.name}
+        subtitle={r.program.company?.name}
         client={r.program.show_client_logo ? r.program.company : null}
       />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">

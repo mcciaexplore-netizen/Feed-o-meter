@@ -138,8 +138,11 @@ export const Program = named(
     id: Id,
     external_program_id: z.string().nullable(),
     title: z.string(),
-    company_id: Id,
-    company: z.object({ id: Id, name: z.string(), logo_url: z.string().nullable() }),
+    company_id: Id.nullable().meta({
+      description:
+        "Not used for programs that come from the MCCIA events system (always null for them). Kept so older programs keep their company.",
+    }),
+    company: z.object({ id: Id, name: z.string(), logo_url: z.string().nullable() }).nullable(),
     start_date: DateOnly,
     end_date: DateOnly,
     venue: z.string().nullable(),
@@ -151,6 +154,17 @@ export const Program = named(
     trainers: z.array(ProgramTrainer),
     participant_count: z.number().int(),
     session_count: z.number().int(),
+    feedback_form: z
+      .object({
+        title: z.string(),
+        question_count: z.number().int(),
+        source_deck_id: Id.meta({ description: "The template the emailed feedback form was made from" }),
+      })
+      .nullable()
+      .meta({
+        description:
+          "The emailed feedback form published for this program's event (the template and how many questions). Null until one is published.",
+      }),
     created_by: Id.nullable(),
     created_at: DateTime,
   }),
@@ -163,13 +177,13 @@ export const ProgramInput = named(
     .object({
       external_program_id: z.string().trim().max(100).nullable().optional(),
       title: z.string().trim().min(1).max(200),
-      company_id: Id,
+      company_id: Id.nullable().optional(),
       start_date: DateOnly,
       end_date: DateOnly,
       venue: z.string().trim().max(200).nullable().optional(),
       delivery_mode: DeliveryMode.default("in_person"),
       status: ProgramStatus.default("scheduled"),
-      show_client_logo: z.boolean().default(true),
+      show_client_logo: z.boolean().default(false),
       trainers: z.array(z.object({ trainer_id: Id, role: TrainerRole })).default([]),
     })
     .refine((p) => p.end_date >= p.start_date, {

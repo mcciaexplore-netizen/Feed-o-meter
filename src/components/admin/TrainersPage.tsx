@@ -55,7 +55,6 @@ export function TrainersPage() {
     <>
       <PageHeader
         title="Trainers"
-        description="External trainers. The rating is the average of all the session rating answers across their programs."
         actions={canEdit && <Button onClick={() => setEditing("new")}>New trainer</Button>}
       />
       <Card>

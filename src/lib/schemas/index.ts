@@ -6,3 +6,4 @@ export * from "./results";
 export * from "./live";
 export * from "./reports";
 export * from "./eventFeedback";
+export * from "./eventSync";

@@ -138,6 +138,17 @@ SELECT '--- expect ERROR: screens must be a JSON array' AS `check`;
 INSERT INTO event_feedback_forms (event_id, program_id, title, screens, question_count)
 VALUES (2999, '00000000-0000-4000-a000-000000000004', 'Not an array', JSON_OBJECT('a', 1), 0);
 
+SELECT '--- expect OK: a program that came from the events system, with no company' AS `check`;
+INSERT INTO programs (external_program_id, title, start_date, end_date) VALUES ('3172', 'Event without a company', '2026-12-13', '2026-12-14');
+SELECT company_id IS NULL AS no_company, show_client_logo FROM programs WHERE external_program_id = '3172';
+
+SELECT '--- expect OK: the live counter of an event' AS `check`;
+INSERT INTO event_feedback_stats (event_id, total, per_question) VALUES (3172, 2, JSON_OBJECT('1', 2, '2', 2));
+SELECT '--- expect ERROR: a counter that is not a JSON object' AS `check`;
+INSERT INTO event_feedback_stats (event_id, per_question) VALUES (3173, JSON_ARRAY(1));
+SELECT '--- expect ERROR: the counter of one event twice' AS `check`;
+INSERT INTO event_feedback_stats (event_id, per_question) VALUES (3172, JSON_OBJECT());
+
 SELECT '--- expect OK: a trainer read-only link, then a new one revokes the old' AS `check`;
 INSERT INTO trainer_view_tokens (trainer_id, access_token_hash, expires_at) VALUES ('00000000-0000-4000-a000-000000000003', SHA2('first-token', 256), DATE_ADD(UTC_TIMESTAMP(3), INTERVAL 90 DAY));
 UPDATE trainer_view_tokens SET revoked_at = UTC_TIMESTAMP(3) WHERE trainer_id = '00000000-0000-4000-a000-000000000003' AND revoked_at IS NULL;

@@ -66,18 +66,18 @@ CREATE TABLE trainers (
   CONSTRAINT trainers_expertise_check CHECK (JSON_TYPE(expertise) = 'ARRAY')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
--- One CBP training for one company.
+-- One CBP training. It comes from the MCCIA events system (event id = external_program_id); a company is optional.
 CREATE TABLE programs (
   id                   CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
   external_program_id  VARCHAR(100) NULL,                   -- program id in the registration portal
   title                VARCHAR(200) NOT NULL,
-  company_id           CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  company_id           CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,       -- optional: programs that come from the events system have none
   start_date           DATE         NOT NULL,
   end_date             DATE         NOT NULL,
   venue                VARCHAR(255) NULL,
   delivery_mode        VARCHAR(16)  NOT NULL DEFAULT 'in_person',
   status               VARCHAR(16)  NOT NULL DEFAULT 'scheduled',
-  show_client_logo     BOOLEAN      NOT NULL DEFAULT TRUE,
+  show_client_logo     BOOLEAN      NOT NULL DEFAULT FALSE,
   created_by           CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
   created_at           DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at           DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
@@ -85,7 +85,7 @@ CREATE TABLE programs (
   UNIQUE KEY programs_external_program_id_key (external_program_id),
   KEY programs_company_id_idx (company_id),
   KEY programs_start_date_idx (start_date),
-  CONSTRAINT programs_company_id_fkey FOREIGN KEY (company_id) REFERENCES companies (id) ON DELETE RESTRICT,
+  CONSTRAINT programs_company_id_fkey FOREIGN KEY (company_id) REFERENCES companies (id) ON DELETE RESTRICT,   -- a NULL company is allowed
   CONSTRAINT programs_created_by_fkey FOREIGN KEY (created_by) REFERENCES admin_users (id) ON DELETE SET NULL,
   CONSTRAINT programs_dates_check CHECK (end_date >= start_date),
   CONSTRAINT programs_delivery_mode_check CHECK (delivery_mode IN ('in_person', 'online')),
@@ -472,6 +472,20 @@ CREATE TABLE event_feedback_forms (
   CONSTRAINT event_feedback_forms_program_id_fkey FOREIGN KEY (program_id) REFERENCES programs (id) ON DELETE CASCADE,
   CONSTRAINT event_feedback_forms_source_deck_id_fkey FOREIGN KEY (source_deck_id) REFERENCES decks (id) ON DELETE SET NULL,
   CONSTRAINT event_feedback_forms_screens_check CHECK (JSON_TYPE(screens) = 'ARRAY')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- The live counter of an event's emailed feedback, for the main screen at the event (docs/EVENTS-SYNC.md).
+-- One row per MCCIA event id. Only numbers are kept here: no names, no answers, no tokens. The answers stay with the
+-- Development Team. `per_question` maps a question_id to how many feedbacks answered it, e.g. {"1": 12, "2": 12, "5": 9}.
+CREATE TABLE event_feedback_stats (
+  event_id             BIGINT UNSIGNED NOT NULL,                  -- MCCIA event id = programs.external_program_id (digits only)
+  total                INT          NOT NULL DEFAULT 0,
+  per_question         JSON         NOT NULL,
+  last_submission_at   DATETIME(3)  NULL,
+  updated_at           DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (event_id),
+  CONSTRAINT event_feedback_stats_total_check CHECK (total >= 0),
+  CONSTRAINT event_feedback_stats_per_question_check CHECK (JSON_TYPE(per_question) = 'OBJECT')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Who did what: resets, deletes, link regenerations, session open/close, join-code entries, wrong-link reports.

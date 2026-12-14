@@ -88,14 +88,14 @@ Stop the app, copy the new project files over the old ones (keep the `data` fold
 
 ## If something goes wrong
 
-| What you see                                                   | What to do                                                                                                                             |
-| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| "Node.js ... is too old"                                       | Install Node 24 from nodejs.org                                                                                                        |
-| "The packages are not installed"                               | Run `npm ci` in the project folder                                                                                                     |
-| "Port 3000 is in use"                                          | Another copy is running (look for another window), or set a different `MCCIA_PORT`                                                     |
-| "The database ... was made by a newer version"                 | You started an older copy of the app on newer data. Use the newer version                                                              |
-| The admin sign-in says "Too many attempts"                     | Wait 15 minutes, or restart the app                                                                                                    |
-| Emailed links say "The feedback service is not configured yet" | Set `DEVTEAM_API_BASE_URL=https://mcciapune.com/api/feedback` (the address in their document) in `.env.production.local`, then restart |
+| What you see                                                   | What to do                                                                                                                                            |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Node.js ... is too old"                                       | Install Node 24 from nodejs.org                                                                                                                       |
+| "The packages are not installed"                               | Run `npm ci` in the project folder                                                                                                                    |
+| "Port 3000 is in use"                                          | Another copy is running (look for another window), or set a different `MCCIA_PORT`                                                                    |
+| "The database ... was made by a newer version"                 | You started an older copy of the app on newer data. Use the newer version                                                                             |
+| The admin sign-in says "Too many attempts"                     | Wait 15 minutes, or restart the app                                                                                                                   |
+| Emailed links say "The feedback service is not configured yet" | Set `DEVTEAM_API_BASE_URL=https://mcciapune.com/events/api/feedback` (the address the Development Team gave) in `.env.production.local`, then restart |
 
 ## For the developer: how it works
 

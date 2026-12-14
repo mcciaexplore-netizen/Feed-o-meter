@@ -36,6 +36,8 @@ tags:
     description: Presenter controls and live results.
   - name: Q&A
     description: Moderation of Q&A questions and open ended answers.
+  - name: Events sync
+    description: Events sync
   - name: Event feedback
     description: The numbered feedback form of an MCCIA event, for the emailed links of the Development Team integration (docs/DEVTEAM-INTEGRATION.md). The Development Team's own two APIs are described there, not here.
   - name: Reports
@@ -428,6 +430,10 @@ paths:
                         role: lead
                     participant_count: 30
                     session_count: 2
+                    feedback_form:
+                      title: Standard CBP Trainer Feedback
+                      question_count: 5
+                      source_deck_id: a97b5f98-bedc-43cf-ad13-b243f61bbbc6
                     created_by: ece677b1-9c9f-48a5-a71a-26317ecb596c
                     created_at: 2026-12-01T05:30:00.000Z
                   - id: 3fe6e9ee-f868-4d7d-a293-85e438c0a32a
@@ -453,6 +459,10 @@ paths:
                         role: co_trainer
                     participant_count: 32
                     session_count: 2
+                    feedback_form:
+                      title: Standard CBP Trainer Feedback
+                      question_count: 5
+                      source_deck_id: a97b5f98-bedc-43cf-ad13-b243f61bbbc6
                     created_by: ece677b1-9c9f-48a5-a71a-26317ecb596c
                     created_at: 2026-12-01T05:30:00.000Z
         "401":
@@ -1228,6 +1238,10 @@ paths:
                         role: lead
                     participant_count: 30
                     session_count: 2
+                    feedback_form:
+                      title: Standard CBP Trainer Feedback
+                      question_count: 5
+                      source_deck_id: a97b5f98-bedc-43cf-ad13-b243f61bbbc6
                     created_by: ece677b1-9c9f-48a5-a71a-26317ecb596c
                     created_at: 2026-12-01T05:30:00.000Z
                 total: 1
@@ -1293,6 +1307,7 @@ paths:
                     role: lead
                 participant_count: 0
                 session_count: 0
+                feedback_form: null
                 created_by: ece677b1-9c9f-48a5-a71a-26317ecb596c
                 created_at: 2026-12-01T05:30:00.000Z
         "400":
@@ -1394,6 +1409,10 @@ paths:
                     role: lead
                 participant_count: 30
                 session_count: 2
+                feedback_form:
+                  title: Standard CBP Trainer Feedback
+                  question_count: 5
+                  source_deck_id: a97b5f98-bedc-43cf-ad13-b243f61bbbc6
                 created_by: ece677b1-9c9f-48a5-a71a-26317ecb596c
                 created_at: 2026-12-01T05:30:00.000Z
         "401":
@@ -1580,6 +1599,10 @@ paths:
                     role: lead
                 participant_count: 30
                 session_count: 2
+                feedback_form:
+                  title: Standard CBP Trainer Feedback
+                  question_count: 5
+                  source_deck_id: a97b5f98-bedc-43cf-ad13-b243f61bbbc6
                 created_by: ece677b1-9c9f-48a5-a71a-26317ecb596c
                 created_at: 2026-12-01T05:30:00.000Z
         "401":
@@ -4001,6 +4024,94 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/ResponseModerationRequest"
+  /events/sync:
+    get:
+      operationId: eventSyncStatus
+      tags:
+        - Events sync
+      summary: "Where the events sync stands: is an address set, when did it last run, what did it change"
+      description: "Auth: Admin: `Authorization: Bearer <token>`. Roles: super_admin, admin, presenter. Mock available from phase 5."
+      security:
+        - AdminBearer: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventSyncStatus"
+        "401":
+          description: UNAUTHORIZED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "500":
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    post:
+      operationId: runEventSync
+      tags:
+        - Events sync
+      summary: Fetch the events of the MCCIA website now and create or update programs from them
+      description: |-
+        Programs are matched by the event id (external_program_id). New events become programs without a company. For an existing program the title, dates, venue, delivery mode and status are updated; trainers, participants and sessions are never touched, and nothing is deleted. The backend also runs this by itself every few minutes (see docs/EVENTS-SYNC.md).
+
+        Auth: Admin: `Authorization: Bearer <token>`. Roles: super_admin, admin. Mock available from phase 5.
+      security:
+        - AdminBearer: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventSyncResult"
+        "401":
+          description: UNAUTHORIZED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "409":
+          description: CONFLICT
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "500":
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "502":
+          description: EVENTS_API_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "503":
+          description: EVENTS_NOT_CONFIGURED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /programs/{id}/event-feedback:
     get:
       operationId: getEventFeedback
@@ -4364,6 +4475,106 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /event-feedback/{eventId}/screen:
+    get:
+      operationId: eventScreen
+      tags:
+        - Event feedback
+      summary: The live counter of an event's emailed feedback (for the main screen and the presenter)
+      description: |-
+        How many feedbacks were submitted, and for each numbered question how many answered it, The screens ask again every two seconds. It is counted from the feedbacks the app sent to the Development Team API and were accepted (HTTP 200 and success = true).
+
+        Auth: Admin: `Authorization: Bearer <token>`. Roles: super_admin, admin, presenter. Mock available from phase 5.
+      security:
+        - AdminBearer: []
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventScreen"
+        "401":
+          description: UNAUTHORIZED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "500":
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /event-feedback/{eventId}/screen/reset:
+    post:
+      operationId: resetEventScreen
+      tags:
+        - Event feedback
+      summary: Start the counter of an event again from zero (for example after testing)
+      description: |-
+        Only this app's counter is reset. The answers kept by the Development Team are not touched.
+
+        Auth: Admin: `Authorization: Bearer <token>`. Roles: super_admin, admin. Mock available from phase 5.
+      security:
+        - AdminBearer: []
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventScreen"
+        "401":
+          description: UNAUTHORIZED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "500":
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /sessions/{id}/report:
     get:
       operationId: sessionReport
@@ -4432,6 +4643,10 @@ paths:
                       role: lead
                   participant_count: 31
                   session_count: 2
+                  feedback_form:
+                    title: Standard CBP Trainer Feedback
+                    question_count: 5
+                    source_deck_id: a97b5f98-bedc-43cf-ad13-b243f61bbbc6
                   created_by: ece677b1-9c9f-48a5-a71a-26317ecb596c
                   created_at: 2026-12-01T05:30:00.000Z
                 slides:
@@ -4667,6 +4882,10 @@ paths:
                       role: co_trainer
                   participant_count: 32
                   session_count: 2
+                  feedback_form:
+                    title: Standard CBP Trainer Feedback
+                    question_count: 5
+                    source_deck_id: a97b5f98-bedc-43cf-ad13-b243f61bbbc6
                   created_by: ece677b1-9c9f-48a5-a71a-26317ecb596c
                   created_at: 2026-12-01T05:30:00.000Z
                 feedback:
@@ -6926,6 +7145,8 @@ components:
         - DECK_HAS_SESSIONS
         - UPLOAD_TOO_LARGE
         - UNSUPPORTED_MEDIA_TYPE
+        - EVENTS_NOT_CONFIGURED
+        - EVENTS_API_FAILED
     EventFeedbackForm:
       type: object
       properties:
@@ -7040,6 +7261,177 @@ components:
         - program_id
         - event_id
         - form
+      additionalProperties: false
+    EventScreen:
+      type: object
+      properties:
+        event_id:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        event_title:
+          type: string
+          description: The program's title, or the event id when no program has this event id
+        total:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+          description: Feedbacks submitted and accepted by the Development Team API
+        questions:
+          type: array
+          items:
+            $ref: "#/components/schemas/EventScreenQuestion"
+          description: In question order. Empty until the form is known.
+        last_submission_at:
+          anyOf:
+            - type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+              description: ISO 8601 timestamp, UTC (e.g. 2026-12-12T09:30:00.000Z)
+            - type: "null"
+        updated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+          description: ISO 8601 timestamp, UTC (e.g. 2026-12-12T09:30:00.000Z)
+      required:
+        - event_id
+        - event_title
+        - total
+        - questions
+        - last_submission_at
+        - updated_at
+      additionalProperties: false
+      description: What the main screen at an event shows, counted from the feedbacks this app sent to the Development Team API.
+    EventScreenQuestion:
+      type: object
+      properties:
+        question_id:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        label:
+          type: string
+          description: The question as the participant sees it
+        count:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+          description: How many feedbacks included an answer to this question
+      required:
+        - question_id
+        - label
+        - count
+      additionalProperties: false
+    EventSyncResult:
+      type: object
+      properties:
+        at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+          description: ISO 8601 timestamp, UTC (e.g. 2026-12-12T09:30:00.000Z)
+        ok:
+          type: boolean
+        source:
+          $ref: "#/components/schemas/EventSyncSource"
+        trigger:
+          type: string
+          enum:
+            - button
+            - automatic
+        by:
+          description: Name of the person who pressed Sync. Null for an automatic sync.
+          type:
+            - string
+            - "null"
+        fetched:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+          description: Events received
+        created:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+          description: New programs made
+        updated:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+          description: Existing programs whose details changed
+        unchanged:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        older:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+          description: Events that were already over for longer than EVENTS_PAST_DAYS (default 90 days) and were left out. 0 when none.
+        skipped:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+          description: Events that could not be used (no id, no title or no date)
+        problems:
+          type: array
+          items:
+            type: string
+          description: Plain-language notes about skipped events (at most 10)
+        error:
+          description: Why the sync failed. Null when ok.
+          type:
+            - string
+            - "null"
+      required:
+        - at
+        - ok
+        - source
+        - trigger
+        - by
+        - fetched
+        - created
+        - updated
+        - unchanged
+        - older
+        - skipped
+        - problems
+        - error
+      additionalProperties: false
+    EventSyncSource:
+      type: string
+      enum:
+        - events_api
+        - sample
+      description: events_api = the real MCCIA events system (EVENTS_API_URL). sample = a few made-up events for local testing, used only when no address is set.
+    EventSyncStatus:
+      type: object
+      properties:
+        configured:
+          type: boolean
+          description: False when there is no events address and no sample events
+        source:
+          anyOf:
+            - $ref: "#/components/schemas/EventSyncSource"
+            - type: "null"
+        auto_minutes:
+          anyOf:
+            - type: integer
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+            - type: "null"
+          description: Minutes between automatic syncs. Null = no automatic sync.
+        last:
+          anyOf:
+            - $ref: "#/components/schemas/EventSyncResult"
+            - type: "null"
+          description: The latest attempt, successful or not
+      required:
+        - configured
+        - source
+        - auto_minutes
+        - last
       additionalProperties: false
     FormFieldMeta:
       type: object
@@ -8423,29 +8815,34 @@ components:
         title:
           type: string
         company_id:
-          type: string
-          format: uuid
-          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-          description: UUID
-        company:
-          type: object
-          properties:
-            id:
-              type: string
+          anyOf:
+            - type: string
               format: uuid
               pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
               description: UUID
-            name:
-              type: string
-            logo_url:
-              type:
-                - string
-                - "null"
-          required:
-            - id
-            - name
-            - logo_url
-          additionalProperties: false
+            - type: "null"
+          description: Not used for programs that come from the MCCIA events system (always null for them). Kept so older programs keep their company.
+        company:
+          anyOf:
+            - type: object
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                  pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                  description: UUID
+                name:
+                  type: string
+                logo_url:
+                  type:
+                    - string
+                    - "null"
+              required:
+                - id
+                - name
+                - logo_url
+              additionalProperties: false
+            - type: "null"
         start_date:
           type: string
           format: date
@@ -8479,6 +8876,28 @@ components:
           type: integer
           minimum: -9007199254740991
           maximum: 9007199254740991
+        feedback_form:
+          anyOf:
+            - type: object
+              properties:
+                title:
+                  type: string
+                question_count:
+                  type: integer
+                  minimum: -9007199254740991
+                  maximum: 9007199254740991
+                source_deck_id:
+                  type: string
+                  format: uuid
+                  pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                  description: The template the emailed feedback form was made from
+              required:
+                - title
+                - question_count
+                - source_deck_id
+              additionalProperties: false
+            - type: "null"
+          description: The emailed feedback form published for this program's event (the template and how many questions). Null until one is published.
         created_by:
           anyOf:
             - type: string
@@ -8506,6 +8925,7 @@ components:
         - trainers
         - participant_count
         - session_count
+        - feedback_form
         - created_by
         - created_at
       additionalProperties: false
@@ -8522,10 +8942,12 @@ components:
           minLength: 1
           maxLength: 200
         company_id:
-          type: string
-          format: uuid
-          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-          description: UUID
+          anyOf:
+            - type: string
+              format: uuid
+              pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+              description: UUID
+            - type: "null"
         start_date:
           type: string
           format: date
@@ -8548,7 +8970,7 @@ components:
           default: scheduled
           $ref: "#/components/schemas/ProgramStatus"
         show_client_logo:
-          default: true
+          default: false
           type: boolean
         trainers:
           default: []
@@ -8568,7 +8990,6 @@ components:
               - role
       required:
         - title
-        - company_id
         - start_date
         - end_date
     ProgramList:
@@ -8989,10 +9410,12 @@ components:
           minLength: 1
           maxLength: 200
         company_id:
-          type: string
-          format: uuid
-          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-          description: UUID
+          anyOf:
+            - type: string
+              format: uuid
+              pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+              description: UUID
+            - type: "null"
         start_date:
           type: string
           format: date

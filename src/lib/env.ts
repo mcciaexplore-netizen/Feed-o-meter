@@ -20,7 +20,7 @@ export const env = {
    *  direct = the browser calls them, so they must allow this app's domain in CORS.
    */
   devTeamMode: (process.env.NEXT_PUBLIC_DEVTEAM_API_MODE === "direct" ? "direct" : "proxy") as "proxy" | "direct",
-  /** Browser-side base URL for "direct" mode, e.g. https://mcciapune.com/api/feedback */
+  /** Browser-side base URL for "direct" mode, e.g. https://mcciapune.com/events/api/feedback */
   devTeamDirectBase: (process.env.NEXT_PUBLIC_DEVTEAM_API_BASE_URL ?? "").replace(/\/$/, ""),
 };
 

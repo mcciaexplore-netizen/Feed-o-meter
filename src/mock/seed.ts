@@ -128,6 +128,7 @@ export function buildSeed(): MockDb {
     trainer_view_tokens: [],
     event_feedback_forms: [],
     devteam_feedback_participants: [],
+    event_feedback_stats: [],
     audit_log: [],
   };
 

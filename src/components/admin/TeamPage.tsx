@@ -6,7 +6,6 @@ import { teamApi } from "@/lib/api";
 import { qk } from "@/lib/api/keys";
 import { AdminRole, type AdminUser } from "@/lib/schemas";
 import { useAuth } from "@/lib/auth/AuthProvider";
-import { PRODUCT_NAME } from "@/lib/brand";
 import { formatDate } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { Badge, Card, EmptyState, ErrorNotice, Skeleton } from "@/components/ui/Card";
@@ -44,11 +43,7 @@ export function TeamPage() {
 
   return (
     <>
-      <PageHeader
-        title="Team"
-        description={`The MCCIA people who can sign in to ${PRODUCT_NAME}.`}
-        actions={<Button onClick={() => setEditing("new")}>Add person</Button>}
-      />
+      <PageHeader title="Team" actions={<Button onClick={() => setEditing("new")}>Add person</Button>} />
       <Card>
         {list.isError ? (
           <div className="p-4">

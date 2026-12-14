@@ -8,9 +8,11 @@ Plain steps. Nothing here needs coding.
 | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | The screens (admin, projector, phones, the emailed feedback page) and the link to the Development Team's two APIs | **Vercel** (this project)                                          |
 | The database and the API behind the screens (programs, sessions, answers, reports)                                | **A separate backend** (the one built from the handover documents) |
-| Checking and saving emailed feedback links (API 1 and API 2)                                                      | **Development Team** (`https://mcciapune.com/api/feedback`)        |
+| Checking and saving emailed feedback links (API 1 and API 2)                                                      | **Development Team** (`https://mcciapune.com/events/api/feedback`) |
 
 **The built-in backend does not run on Vercel.** It keeps its data in one file on one computer, and Vercel has no lasting disk and runs many copies of the server. If the app is opened on Vercel without a backend address, every call answers "The built-in backend cannot run on Vercel", so a missing setting is easy to spot. To run the built-in backend, use a computer that stays on ([RUNNING.md](RUNNING.md)).
+
+**One exception: the emailed feedback link works without any backend.** The Development Team's two APIs check the link and store the answers, and the app only has to show the questions. Without a backend address, Vercel serves the five starter questions (the "Standard CBP Trainer Feedback" template) for every event id, always numbered 1 to 5. To change them, change the starter template in `src/mock/seed.ts` and the date `STANDARD_FORM_VERSION` in `src/mock/standardForm.ts`, then deploy. Once a separate backend is set, its own published forms replace this.
 
 ## What must exist before you deploy
 
@@ -25,14 +27,14 @@ Plain steps. Nothing here needs coding.
 2. On vercel.com: **Add New → Project**, choose the GitHub repository, press **Import**. The Next.js settings are detected by themselves. Do not change the build command.
 3. Open **Environment Variables** and add these for **Production** (copy the names exactly):
 
-   | Name                       | Value                                                                   |
-   | -------------------------- | ----------------------------------------------------------------------- |
-   | `NEXT_PUBLIC_USE_MOCK`     | `false`                                                                 |
-   | `NEXT_PUBLIC_API_BASE_URL` | the separate backend, for example `https://api.example.org/v1`          |
-   | `NEXT_PUBLIC_REALTIME`     | `poll` (Vercel cannot hold WebSocket connections)                       |
-   | `NEXT_PUBLIC_APP_BASE_URL` | the address of this app, for example `https://feedometer.mcciapune.com` |
-   | `DEVTEAM_API_BASE_URL`     | `https://mcciapune.com/api/feedback` (must start with `https://`)       |
-   | `DEVTEAM_APP_KEY`          | the shared secret, only if the two teams agreed one                     |
+   | Name                       | Value                                                                    |
+   | -------------------------- | ------------------------------------------------------------------------ |
+   | `NEXT_PUBLIC_USE_MOCK`     | `false`                                                                  |
+   | `NEXT_PUBLIC_API_BASE_URL` | the separate backend, for example `https://api.example.org/v1`           |
+   | `NEXT_PUBLIC_REALTIME`     | `poll` (Vercel cannot hold WebSocket connections)                        |
+   | `NEXT_PUBLIC_APP_BASE_URL` | the address of this app, for example `https://feedometer.mcciapune.com`  |
+   | `DEVTEAM_API_BASE_URL`     | `https://mcciapune.com/events/api/feedback` (must start with `https://`) |
+   | `DEVTEAM_APP_KEY`          | the shared secret, only if the two teams agreed one                      |
 
    Do **not** set `MCCIA_MODE`. Settings that start with `NEXT_PUBLIC_` are written into the app while it is built, so after you change one, press **Redeploy**.
 
@@ -60,4 +62,15 @@ Plain steps. Nothing here needs coding.
 
 ## Command line (optional)
 
+**Two more things that need the built-in backend, so they do not work on Vercel:** the **Sync** button (events from the MCCIA website) and the **live counter on the main screen at an event**. Both keep their data in the app's own storage ([EVENTS-SYNC.md](EVENTS-SYNC.md)). On Vercel the counter is switched off (a submission is still saved by the Development Team as usual; it just is not counted), and the screens for them need a sign-in, which also needs the backend. Run them on the computer that stays on, or build them into the separate backend (the endpoints are in the contract).
+
 If you prefer a terminal: `npm i -g vercel`, then `vercel login`, `vercel link`, and `vercel --prod` in the project folder. The settings in step 3 can be added with `vercel env add`.
+
+## What is deployed now
+
+- Project **feed-o-meter** in the Vercel team **MCCIA's projects**, address **https://feed-o-meter.vercel.app** (first deployed 11 December 2026, server part in Mumbai).
+- Settings already stored for Production: `NEXT_PUBLIC_USE_MOCK=false`, `NEXT_PUBLIC_REALTIME=poll`, `DEVTEAM_API_BASE_URL=https://mcciapune.com/events/api/feedback`.
+- **Emailed feedback links work now** (Development Team check, the five starter questions, Development Team saves the answers). The wording on the "could not connect" page also covers a busy feedback service, and the server log (Vercel → feed-o-meter → Logs, search `[devteam]`) says why their server's reply was unusable (its status and the first words, never the token).
+- **Not set yet: `NEXT_PUBLIC_API_BASE_URL`**, because the separate backend does not exist yet. Until it is set the screens open but sign-in, admin and `/p/…` personal-link pages show "The built-in backend cannot run on Vercel". When the backend is ready: Vercel → feed-o-meter → Settings → Environment Variables → add `NEXT_PUBLIC_API_BASE_URL` for Production, then **Redeploy**.
+- The project is connected to the GitHub repository `mcciaexplore-netizen/Feed-o-meter`: **every push to `main` deploys automatically** and uses build minutes.
+- Add an own address (for example `feedometer.mcciapune.com`) under Settings → Domains.

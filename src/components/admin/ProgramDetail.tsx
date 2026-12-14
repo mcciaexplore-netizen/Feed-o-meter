@@ -70,7 +70,7 @@ export function ProgramDetail() {
             <ProgramStatusBadge status={p.status} />
           </div>
           <p className="mt-1 text-sm text-ink-600">
-            {p.company.name} · {formatDateRange(p.start_date, p.end_date)}
+            {formatDateRange(p.start_date, p.end_date)}
             {p.trainers.length > 0 && <> · {p.trainers.map((t) => t.name).join(", ")}</>}
           </p>
         </div>
@@ -130,7 +130,6 @@ function Overview({
       <Card>
         <CardHeader title="Details" />
         <dl className="divide-y divide-ink-100 px-5 py-2">
-          <DetailRow label="Company">{p.company.name}</DetailRow>
           <DetailRow label="Dates">
             {formatDate(p.start_date)} to {formatDate(p.end_date)}
           </DetailRow>

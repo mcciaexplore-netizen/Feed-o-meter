@@ -25,6 +25,8 @@ export default defineConfig({
     : {
         command: "npm run dev",
         url: "http://localhost:3000",
+        // the tests use the made-up sample events, never the real MCCIA website (set in .env.development)
+        env: { EVENTS_API_URL: "" },
         reuseExistingServer: true,
         timeout: 180_000,
       },

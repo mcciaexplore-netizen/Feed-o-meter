@@ -9,6 +9,8 @@ import { deckHandlers, mediaDir } from "./handlers/decks";
 import { teamHandlers } from "./handlers/team";
 import { liveHandlers } from "./handlers/live";
 import { eventFeedbackHandlers } from "./handlers/eventFeedback";
+import { eventSyncHandlers } from "./handlers/eventSync";
+import { autoSyncIfDue } from "./eventSync";
 import { reportHandlers } from "./handlers/reports";
 import fs from "node:fs";
 import path from "node:path";
@@ -24,6 +26,7 @@ import {
   resolveTrainerView,
   type Ctx,
 } from "./http";
+import { standardFormResponse } from "./standardForm";
 import { db, persist } from "./store";
 
 const handlers: Partial<Record<EndpointId, Handler>> = {
@@ -35,6 +38,7 @@ const handlers: Partial<Record<EndpointId, Handler>> = {
   ...liveHandlers,
   ...reportHandlers,
   ...eventFeedbackHandlers,
+  ...eventSyncHandlers,
 };
 
 interface Compiled {
@@ -66,10 +70,14 @@ export const handleV1 = (req: Request, path: string) => handleApi(req, path, "v1
 async function handleApi(req: Request, path: string, surface: "mock" | "v1"): Promise<Response> {
   // Vercel has no disk that lasts and runs many copies of the server, so the built-in database cannot live there.
   // Say so plainly instead of failing in a confusing way (the app is then meant to talk to a separate backend).
+  // The one exception: the questions of an emailed feedback link need no database (src/mock/standardForm.ts).
   if (process.env.VERCEL)
-    return errorResponse(
-      "NOT_FOUND",
-      "The built-in backend cannot run on Vercel. Set NEXT_PUBLIC_API_BASE_URL to the separate backend (docs/DEPLOY-VERCEL.md).",
+    return (
+      standardFormResponse(req.method, path) ??
+      errorResponse(
+        "NOT_FOUND",
+        "The built-in backend cannot run on Vercel. Set NEXT_PUBLIC_API_BASE_URL to the separate backend (docs/DEPLOY-VERCEL.md).",
+      )
     );
   if (surface === "mock" && (!isMockEnabled() || isProduction()))
     return errorResponse("NOT_FOUND", "Mock API is off. Set NEXT_PUBLIC_USE_MOCK=true for local testing.");
@@ -87,6 +95,8 @@ async function handleApi(req: Request, path: string, surface: "mock" | "v1"): Pr
     console.error("[mccia] the database could not be opened:", err instanceof Error ? err.message : err);
     return errorResponse("INTERNAL_ERROR", "The server could not open its database. See the server log.");
   }
+  // events from the MCCIA website arrive by themselves, when an address is set and a sync is due
+  autoSyncIfDue(d, persist);
   const url = new URL(req.url);
   const method = req.method.toUpperCase();
 

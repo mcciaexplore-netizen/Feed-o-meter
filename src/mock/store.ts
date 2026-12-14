@@ -44,6 +44,8 @@ function load(): MockDb {
   try {
     if (fs.existsSync(jsonFile())) {
       const parsed = JSON.parse(fs.readFileSync(jsonFile(), "utf8")) as MockDb;
+      // records added after this file was saved start as empty lists (nothing is lost, nothing needs a new version)
+      parsed.event_feedback_stats ??= [];
       if (parsed.schema_version === MOCK_SCHEMA_VERSION) return parsed;
       console.warn("[mock] store.json is from an older version, reseeding");
     }

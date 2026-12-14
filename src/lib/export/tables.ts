@@ -160,7 +160,7 @@ export function totalsTable(r: SessionReport): Table {
     rows: [
       ["Session", r.session.title],
       ["Program", r.program.title],
-      ["Company", r.program.company.name],
+      ...(r.program.company ? [["Company", r.program.company.name] as Cell[]] : []),
       ["Trainers", r.program.trainers.map((x) => x.name).join(", ")],
       ["Status", r.session.status],
       ["Report generated (IST)", istStamp(r.generated_at)],
@@ -306,7 +306,7 @@ export function programTables(r: ProgramReport): Table[] {
       header: ["Measure", "Value"],
       rows: [
         ["Program", r.program.title],
-        ["Company", r.program.company.name],
+        ...(r.program.company ? [["Company", r.program.company.name] as Cell[]] : []),
         ["Trainers", r.program.trainers.map((t) => t.name).join(", ")],
         ["Report generated (IST)", istStamp(r.generated_at)],
         ["Overall trainer score (out of 5)", r.feedback.overall_score],

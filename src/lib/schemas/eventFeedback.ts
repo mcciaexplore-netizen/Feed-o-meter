@@ -62,3 +62,30 @@ export const EventFeedbackPublishRequest = named(
     template_deck_id: Id.meta({ description: "A feedback template. Its questions are copied into the form." }),
   }),
 );
+
+// ---------- the live counter for the main screen ----------
+
+export const EventScreenQuestion = named(
+  "EventScreenQuestion",
+  z.object({
+    question_id: z.number().int().positive(),
+    label: z.string().meta({ description: "The question as the participant sees it" }),
+    count: z.number().int().meta({ description: "How many feedbacks included an answer to this question" }),
+  }),
+);
+
+export const EventScreen = named(
+  "EventScreen",
+  z.object({
+    event_id: z.number().int().positive(),
+    event_title: z
+      .string()
+      .meta({ description: "The program's title, or the event id when no program has this event id" }),
+    total: z.number().int().meta({ description: "Feedbacks submitted and accepted by the Development Team API" }),
+    questions: z.array(EventScreenQuestion).meta({ description: "In question order. Empty until the form is known." }),
+    last_submission_at: DateTime.nullable(),
+    updated_at: DateTime,
+  }),
+  "What the main screen at an event shows, counted from the feedbacks this app sent to the Development Team API.",
+);
+export type EventScreen = z.infer<typeof EventScreen>;
