@@ -39,6 +39,8 @@ Vercel has no lasting disk and runs several copies of the server, so the app kee
 - **Big live quizzes with hundreds of phones** are slower (each tap reads the database). Run them on the office computer ([RUNNING.md](RUNNING.md)).
 - **Backups.** Neon keeps a recent history you can restore from (free plan: a few hours; see Neon → Branches → Restore). There is no daily copy file like on the office computer.
 
+**For testing only, before the database exists:** set `MCCIA_STORAGE=memory` (plus the first-admin settings of step 2) and the same backend runs on Vercel with its data in the memory of the server copy. It starts empty (only the first admin, no demo accounts) and **everything is gone whenever that copy sleeps or restarts** (after some minutes without visitors, or at each deploy): sign in again and press **Sync** again. A second copy of the server, started when it is busy, has its own empty data. Nobody should type real data into it, and the first-admin settings must stay in place (each new copy needs them). When the Neon database is connected, it is used instead and `MCCIA_STORAGE` can be removed.
+
 **If it does not start:** the message "No database is connected yet" means step 1 is not done (or the project was not redeployed after it). "The server could not open its database" means the first admin settings (step 2) are missing; the server log (Vercel → feed-o-meter → Logs, search `[mccia]`) says which.
 
 **Other ways:** the office computer ([RUNNING.md](RUNNING.md)) works as before, with its own database file. A separate backend built from [API-CONTRACT.md](API-CONTRACT.md) can still be used instead: set `NEXT_PUBLIC_API_BASE_URL` to it (see below), and this section is not needed.

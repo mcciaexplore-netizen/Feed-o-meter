@@ -15,6 +15,10 @@
  *
  * Settings (server only): DATABASE_URL (Vercel fills it in when the Neon database is connected to the project), or
  * MCCIA_DATABASE_URL to use another one.
+ *
+ * FOR TESTING ONLY, with no database yet: MCCIA_STORAGE=memory keeps the same data in the memory of the server copy
+ * instead. It starts empty (with the first admin) and everything is gone whenever that copy sleeps or restarts, and a
+ * second copy starts with its own empty data. Nobody should enter real data there. A connected database always wins.
  */
 import type { MockDb } from "./db";
 
@@ -97,12 +101,37 @@ function neonStore(url: string): RemoteStore {
   };
 }
 
-/** The hosted database, or null when this is not Vercel or no database has been connected yet. */
+// ---------- testing only: in the memory of this server copy ----------
+
+function memoryStore(): RemoteStore {
+  const m = globalThis as unknown as { __mcciaTestingDb?: Snapshot | null };
+  return {
+    async version() {
+      return m.__mcciaTestingDb?.version ?? null;
+    },
+    async load() {
+      return m.__mcciaTestingDb ? { ...m.__mcciaTestingDb } : null;
+    },
+    async create(text) {
+      if (m.__mcciaTestingDb) return null;
+      m.__mcciaTestingDb = { version: 1, text };
+      return 1;
+    },
+    async save(text, expected) {
+      if (!m.__mcciaTestingDb || m.__mcciaTestingDb.version !== expected) return null;
+      m.__mcciaTestingDb = { version: expected + 1, text };
+      return expected + 1;
+    },
+  };
+}
+
+/** The hosted database (or the testing-only memory copy), or null when there is neither. */
 export function remoteStore(): RemoteStore | null {
   if (holder.store !== undefined) return holder.store;
   const url = databaseUrl();
   const wanted = Boolean(process.env.VERCEL) || process.env.MCCIA_STORAGE === "remote";
-  holder.store = wanted && /^postgres(ql)?:\/\//i.test(url) ? neonStore(url) : null;
+  if (wanted && /^postgres(ql)?:\/\//i.test(url)) holder.store = neonStore(url);
+  else holder.store = process.env.MCCIA_STORAGE === "memory" ? memoryStore() : null;
   return holder.store;
 }
 

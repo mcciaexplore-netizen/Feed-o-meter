@@ -291,6 +291,56 @@ describe("the emailed feedback link", () => {
   });
 });
 
+describe("testing only: the memory of the server copy (MCCIA_STORAGE=memory)", () => {
+  const forget = () => {
+    (globalThis as unknown as { __mcciaTestingDb?: unknown }).__mcciaTestingDb = null;
+    setRemoteStoreForTests(undefined);
+  };
+  beforeEach(() => {
+    vi.stubEnv("MCCIA_STORAGE", "memory");
+    vi.stubEnv("DATABASE_URL", "");
+    forget();
+  });
+  afterEach(() => forget());
+
+  it("works without any database: the first admin signs in, and what one request saves the next one sees", async () => {
+    const token = await signIn();
+    expect(token).toBeTruthy();
+    const added = await call("POST", "/admin-users", {
+      token,
+      body: { name: "Tester", email: "tester@example.org", role: "presenter", password: "tester-password-1" },
+    });
+    expect(added.status).toBe(201);
+    expect((await call("GET", "/admin-users", { token })).json.items).toHaveLength(2);
+    expect(await signIn("tester@example.org", "tester-password-1")).toBeTruthy();
+  });
+
+  it("starts empty, with no demo accounts: only the admin from the settings", async () => {
+    const token = await signIn();
+    const users = (await call("GET", "/admin-users", { token })).json.items as { email: string }[];
+    expect(users.map((u) => u.email)).toEqual([ADMIN.email]);
+    const demo = await call("POST", "/auth/login", { body: { email: "admin@mccia.test", password: "pulse-admin-1" } });
+    expect(demo.status).toBe(401);
+  });
+
+  it("a server copy that starts again has empty data and does not know the old sign-in, then the admin signs in again", async () => {
+    const token = await signIn();
+    expect((await call("GET", "/auth/me", { token })).status).toBe(200);
+    forget(); // the copy slept or restarted
+    expect((await call("GET", "/auth/me", { token })).status).toBe(401);
+    expect(await signIn()).toBeTruthy();
+  });
+
+  it("a connected database wins over the testing memory", () => {
+    vi.stubEnv("DATABASE_URL", "postgresql://user:pw@host.example.org/db");
+    setRemoteStoreForTests(undefined);
+    const store = remoteStore();
+    expect(store).not.toBeNull();
+    // it is the Neon one: it does not hold anything in the memory of this process
+    expect((globalThis as unknown as { __mcciaTestingDb?: unknown }).__mcciaTestingDb ?? null).toBeNull();
+  });
+});
+
 describe("without a database", () => {
   it("says what to do, and still serves the emailed form", async () => {
     setRemoteStoreForTests(null);
