@@ -16,7 +16,7 @@ const NAV: { href: string; label: string; phase?: number; only?: "super_admin" }
   { href: "/admin/companies", label: "Companies" },
   { href: "/admin/trainers", label: "Trainers" },
   { href: "/admin/templates", label: "Templates" },
-  { href: "/admin/team", label: "Team", only: "super_admin" },
+  { href: "/admin/team", label: "Settings", only: "super_admin" },
 ];
 
 const ROLE_LABEL = { super_admin: "Super admin", admin: "Admin", presenter: "Presenter" } as const;

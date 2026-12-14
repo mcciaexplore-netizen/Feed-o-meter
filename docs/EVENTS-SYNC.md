@@ -7,7 +7,7 @@ Two features that belong together:
 
 Programs do **not** have a company any more. A program is an MCCIA event; the company field was removed from the program screens. Programs are not made by hand either: there is no "New program" button. They arrive from the website through Sync, so until the events address is set (or in local testing, the sample events) the Programs list stays empty.
 
-> **Where this runs.** Both features need the built-in backend with its own storage, so they work on the computer that runs `START-APP.bat` (and in local testing). They do **not** work on the Vercel site: Vercel keeps nothing between visits, and the Development Team's API is not connected to anything there. On Vercel only the emailed feedback link works. See [DEPLOY-VERCEL.md](DEPLOY-VERCEL.md).
+> **Where this runs.** **Sync** works on the computer that runs `START-APP.bat`, in local testing, and on Vercel once the Neon database is connected ([DEPLOY-VERCEL.md](DEPLOY-VERCEL.md)); on Vercel it runs only when someone presses the button (no timer there). The **live counter** needs the app's own storage, so it works on the office computer and in local testing, **not on Vercel**. On Vercel the emailed feedback link still works and the Development Team still saves the answers; they just are not counted on the screen.
 
 ---
 

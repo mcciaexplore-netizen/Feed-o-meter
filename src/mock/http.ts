@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import os from "node:os";
 import { isProduction } from "./mode";
 import { safeEqual } from "./password";
@@ -105,37 +106,71 @@ export function portalKeyValid(req: Request): boolean {
   return safeEqual(Buffer.from(key), Buffer.from(expected));
 }
 
-// ---------- rate limiting (sliding window, in memory) ----------
+// ---------- rate limiting (sliding window) ----------
+// Counters live in memory, except on Vercel where many copies of the server run at once: there each request keeps them
+// in a table that is saved with the data (withSharedRateLimits), so a guesser cannot use a different copy for every try.
 
 const g = globalThis as unknown as { __mcciaRate?: Map<string, number[]> };
 const hits: Map<string, number[]> = (g.__mcciaRate ??= new Map());
 
-/** Returns seconds to wait if over the limit, else null and records the hit. */
+interface Counters {
+  get(key: string): number[] | undefined;
+  set(key: string, list: number[]): void;
+}
+const memory: Counters = { get: (k) => hits.get(k), set: (k, v) => void hits.set(k, v) };
+const scope = new AsyncLocalStorage<Counters>();
+const counters = (): Counters => scope.getStore() ?? memory;
+
+/** The longest window used anywhere (15 minutes): older hits can never matter again. */
+const LONGEST_WINDOW_MS = 15 * 60_000;
+
+/** Run `work` with the counters kept in `table`, a plain object that the caller saves with the rest of the data. */
+export function withSharedRateLimits<T>(table: Record<string, number[]>, work: () => Promise<T>): Promise<T> {
+  const now = Date.now();
+  for (const [key, list] of Object.entries(table)) {
+    const fresh = list.filter((t) => now - t < LONGEST_WINDOW_MS);
+    if (fresh.length === 0) delete table[key];
+    else if (fresh.length !== list.length) table[key] = fresh;
+  }
+  const shared: Counters = {
+    get: (k) => table[k],
+    set: (k, v) => {
+      if (v.length === 0) delete table[k];
+      else table[k] = v;
+    },
+  };
+  return scope.run(shared, work);
+}
+
 /** Seconds to wait if `key` already has `max` recorded failures inside the window, else null. Records nothing. */
 export function rateLimitCheck(key: string, max: number, windowMs: number): number | null {
   const now = Date.now();
-  const list = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
-  hits.set(key, list);
+  const c = counters();
+  const list = (c.get(key) ?? []).filter((t) => now - t < windowMs);
+  c.set(key, list);
   return list.length >= max ? Math.ceil((windowMs - (now - list[0]!)) / 1000) : null;
 }
 
 /** Record one failure for `key` (see rateLimitCheck). */
 export function rateLimitFail(key: string, windowMs: number) {
   const now = Date.now();
-  const list = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
+  const c = counters();
+  const list = (c.get(key) ?? []).filter((t) => now - t < windowMs);
   list.push(now);
-  hits.set(key, list);
+  c.set(key, list);
 }
 
+/** Returns seconds to wait if over the limit, else null and records the hit. */
 export function rateLimit(key: string, max: number, windowMs: number): number | null {
   const now = Date.now();
-  const list = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
+  const c = counters();
+  const list = (c.get(key) ?? []).filter((t) => now - t < windowMs);
   if (list.length >= max) {
-    hits.set(key, list);
+    c.set(key, list);
     return Math.ceil((windowMs - (now - list[0]!)) / 1000);
   }
   list.push(now);
-  hits.set(key, list);
+  c.set(key, list);
   return null;
 }
 

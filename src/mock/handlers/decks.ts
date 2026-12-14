@@ -295,6 +295,9 @@ export const deckHandlers: Partial<Record<EndpointId, Handler>> = {
   },
 
   uploadMedia: async ({ d, req, admin }) => {
+    // the web version keeps its data in a database, not on a disk, so there is nowhere to put an image yet
+    if (process.env.VERCEL)
+      throw new MockError("NOT_IMPLEMENTED", "Uploading images is not available on the web version yet.");
     let form: FormData;
     try {
       form = await req.formData();

@@ -4,17 +4,46 @@ Plain steps. Nothing here needs coding.
 
 ## What runs where
 
-| Part                                                                                                              | Runs on                                                            |
-| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| The screens (admin, projector, phones, the emailed feedback page) and the link to the Development Team's two APIs | **Vercel** (this project)                                          |
-| The database and the API behind the screens (programs, sessions, answers, reports)                                | **A separate backend** (the one built from the handover documents) |
-| Checking and saving emailed feedback links (API 1 and API 2)                                                      | **Development Team** (`https://mcciapune.com/events/api/feedback`) |
+| Part                                                                                                              | Runs on                                                                                       |
+| ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| The screens (admin, projector, phones, the emailed feedback page) and the link to the Development Team's two APIs | **Vercel** (this project)                                                                     |
+| The database and the API behind the screens (programs, sessions, answers, reports, users)                         | **The built-in backend on Vercel, with a Neon database** (below), or a separate backend later |
+| Checking and saving emailed feedback links (API 1 and API 2)                                                      | **Development Team** (`https://mcciapune.com/events/api/feedback`)                            |
 
-**The built-in backend does not run on Vercel.** It keeps its data in one file on one computer, and Vercel has no lasting disk and runs many copies of the server. If the app is opened on Vercel without a backend address, every call answers "The built-in backend cannot run on Vercel", so a missing setting is easy to spot. To run the built-in backend, use a computer that stays on ([RUNNING.md](RUNNING.md)).
+## Admin sign-in on Vercel: the built-in backend with a Neon database
 
-**One exception: the emailed feedback link works without any backend.** The Development Team's two APIs check the link and store the answers, and the app only has to show the questions. Without a backend address, Vercel serves the five starter questions (the "Standard CBP Trainer Feedback" template) for every event id, always numbered 1 to 5. To change them, change the starter template in `src/mock/seed.ts` and the date `STANDARD_FORM_VERSION` in `src/mock/standardForm.ts`, then deploy. Once a separate backend is set, its own published forms replace this.
+Vercel has no lasting disk and runs several copies of the server, so the app keeps its data in a hosted **Neon** database (a Postgres service, free plan is enough to start) instead of a file. The whole database of the app is one saved document with a version number; every request reads it, and a request that changes something saves it again. Two people saving at the same moment never overwrite each other: the second request simply runs again on the newest data. The sign-in limits ("too many wrong passwords, wait") are saved with the data too, so every copy of the server counts the same tries. How it works: [`src/mock/remoteStore.ts`](../src/mock/remoteStore.ts).
 
-## What must exist before you deploy
+**One-time setup (about 5 minutes):**
+
+1. **Create the database.** vercel.com → the **feed-o-meter** project → **Storage** → **Create Database** → **Neon** → plan **Free** → region **Mumbai (ap-south-1)** (the same place as the server part) → **Connect to project** for **Production**. Vercel then adds the setting `DATABASE_URL` by itself. Nothing else to copy.
+2. **Choose the first admin.** Project → **Settings → Environment Variables** → add for **Production**:
+
+   | Name                   | Value                                                        |
+   | ---------------------- | ------------------------------------------------------------ |
+   | `MCCIA_ADMIN_EMAIL`    | the first admin's email                                      |
+   | `MCCIA_ADMIN_PASSWORD` | a long password, 8 characters or more. Mark it **Sensitive** |
+   | `MCCIA_ADMIN_NAME`     | the name shown in the app (optional)                         |
+
+3. **Redeploy** (Deployments → the latest → ⋯ → Redeploy). The first request makes the database with that one admin (an empty start: the two starting templates, nothing else).
+4. **Sign in** at `https://<your address>/admin/login`. Then **delete `MCCIA_ADMIN_PASSWORD`** from the settings: it is only read when the database is new, and the password is kept scrambled in the database from then on.
+5. Add the rest of the team in **Settings** (left menu, super admin only): **Add user**, choose the access level (Super admin, Admin, Presenter), and switch someone's access off whenever needed.
+
+**What works on Vercel with the database:** sign-in and users, Programs, **Sync** (events from the MCCIA website, press the button), templates and their questions, publishing a feedback form per event (the emailed link then shows that form; an event with none shows the standard five questions), sessions, participants and reports.
+
+**What does not, yet:**
+
+- **Uploading images** (the editor says so). Images by web address still work.
+- **The live counter on the main screen at an event** (needs the app's own storage; use the office computer).
+- **Sync every 30 minutes by itself.** A web server that is only awake while someone uses it cannot keep a timer; press **Sync**.
+- **Big live quizzes with hundreds of phones** are slower (each tap reads the database). Run them on the office computer ([RUNNING.md](RUNNING.md)).
+- **Backups.** Neon keeps a recent history you can restore from (free plan: a few hours; see Neon → Branches → Restore). There is no daily copy file like on the office computer.
+
+**If it does not start:** the message "No database is connected yet" means step 1 is not done (or the project was not redeployed after it). "The server could not open its database" means the first admin settings (step 2) are missing; the server log (Vercel → feed-o-meter → Logs, search `[mccia]`) says which.
+
+**Other ways:** the office computer ([RUNNING.md](RUNNING.md)) works as before, with its own database file. A separate backend built from [API-CONTRACT.md](API-CONTRACT.md) can still be used instead: set `NEXT_PUBLIC_API_BASE_URL` to it (see below), and this section is not needed.
+
+## Only if you use a separate backend instead: what must exist
 
 1. **The separate backend, with a web address.** It must follow [API-CONTRACT.md](API-CONTRACT.md) (also as [openapi.yaml](openapi.yaml)), with the database in [DATABASE-SCHEMA.md](DATABASE-SCHEMA.md) and the rules in [BACKEND-RULES.md](BACKEND-RULES.md). This is the large piece of work. The address looks like `https://api.example.org/v1`.
 2. **CORS on that backend**, so the browser may call it from the Vercel address. Allow the Vercel address and these headers: `Authorization`, `X-Participant-Token`, `X-Trainer-Token`, `Content-Type`. Ask the backend developer to add the final address once you know it (step 6).
@@ -36,7 +65,7 @@ Plain steps. Nothing here needs coding.
    | `DEVTEAM_API_BASE_URL`     | `https://mcciapune.com/events/api/feedback` (must start with `https://`) |
    | `DEVTEAM_APP_KEY`          | the shared secret, only if the two teams agreed one                      |
 
-   Do **not** set `MCCIA_MODE`. Settings that start with `NEXT_PUBLIC_` are written into the app while it is built, so after you change one, press **Redeploy**.
+   With the built-in backend (the section above) **leave `NEXT_PUBLIC_API_BASE_URL` out**: the app then uses its own backend at `/api/v1`. Do **not** set `MCCIA_MODE`. Settings that start with `NEXT_PUBLIC_` are written into the app while it is built, so after you change one, press **Redeploy**.
 
 4. Press **Deploy**. Vercel gives an address like `feed-o-meter.vercel.app`.
 5. **Own address (optional).** Settings → Domains → add for example `feedometer.mcciapune.com` and follow the instructions (HTTPS is automatic). Then set `NEXT_PUBLIC_APP_BASE_URL` to it and redeploy.
@@ -61,8 +90,6 @@ Plain steps. Nothing here needs coding.
 | "The feedback form is not ready yet" on an emailed link                      | In the admin screen open the program and press **Publish form** on the _Emailed feedback form_ card     |
 
 ## Command line (optional)
-
-**Two more things that need the built-in backend, so they do not work on Vercel:** the **Sync** button (events from the MCCIA website) and the **live counter on the main screen at an event**. Both keep their data in the app's own storage ([EVENTS-SYNC.md](EVENTS-SYNC.md)). On Vercel the counter is switched off (a submission is still saved by the Development Team as usual; it just is not counted), and the screens for them need a sign-in, which also needs the backend. Run them on the computer that stays on, or build them into the separate backend (the endpoints are in the contract).
 
 If you prefer a terminal: `npm i -g vercel`, then `vercel login`, `vercel link`, and `vercel --prod` in the project folder. The settings in step 3 can be added with `vercel env add`.
 

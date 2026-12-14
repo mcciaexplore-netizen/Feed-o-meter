@@ -59,7 +59,7 @@ Open http://localhost:3000. Local development uses the **mock backend** automati
 - **Admin**: http://localhost:3000/admin. The test logins are shown on the sign-in page in mock mode:
   - `admin@mccia.test` / `pulse-admin-1` (super admin)
   - `presenter@mccia.test` / `pulse-present-1` (can run sessions only)
-- **Admin screens**: Dashboard, Programs (Overview, Participants, Sessions, Report), Companies, Trainers, Templates, the deck editor, and **Team** (super admin only).
+- **Admin screens**: Dashboard, Programs (Overview, Participants, Sessions, Report), Companies, Trainers, Templates, the deck editor, and **Settings** (super admin only): add users, choose what each may do, switch someone's access off.
 - **Dev tools**: http://localhost:3000/dev. The LAN address for your phone, sample participant links, join codes, the **emailed feedback test links**, and a **Reset seed data** button.
 - **Design system**: http://localhost:3000/dev/ui
 
@@ -225,7 +225,7 @@ The built-in backend is already a real one (see [docs/RUNNING.md](docs/RUNNING.m
 
 ## Deploy (Vercel)
 
-The screens go on Vercel and talk to a **separate backend** (the built-in one cannot run there: it needs a disk that lasts). The full steps, the settings table, the checks and the fixes for common errors are in [docs/DEPLOY-VERCEL.md](docs/DEPLOY-VERCEL.md). In short: import the GitHub repository on vercel.com, set `NEXT_PUBLIC_USE_MOCK=false`, `NEXT_PUBLIC_API_BASE_URL` (the separate backend), `NEXT_PUBLIC_REALTIME=poll`, `NEXT_PUBLIC_APP_BASE_URL` and `DEVTEAM_API_BASE_URL`, then deploy. Without a backend address the app answers "The built-in backend cannot run on Vercel". To host the built-in backend instead, use a Windows or Linux machine that stays on (see [docs/RUNNING.md](docs/RUNNING.md)). Vercel cannot hold WebSocket connections: keep `NEXT_PUBLIC_REALTIME=poll`, or run the WebSocket server with the backend and set `ws` (see [docs/REALTIME-EVENTS.md](docs/REALTIME-EVENTS.md)).
+The app runs on Vercel with its **built-in backend and a free Neon database** (Vercel has no lasting disk, so the data lives in the database). The one-time setup (create the database in the Storage tab, choose the first admin, redeploy) and what does and does not work there are in [docs/DEPLOY-VERCEL.md](docs/DEPLOY-VERCEL.md). A separate backend can still be used instead by setting `NEXT_PUBLIC_API_BASE_URL`.
 
 ## How the code is organised
 
@@ -271,7 +271,7 @@ The look follows mcciapune.com: MCCIA blue `#146CAA` for buttons, links and sele
 ## Known limits
 
 - The real database and API are not built yet (the backend developer's part). Everything runs on the mock.
-- **Sync and the main-screen counter** need the built-in backend (they do not run on Vercel), and the events API (`https://mcciapune.com/events/api/feedback/events/`, set in the app) sends every event since 2018 with only a name and dates, no venue and no Capacity Building Program marker; the app brings in the events of the last 90 days and all coming ones (`EVENTS_PAST_DAYS`) ([docs/EVENTS-SYNC.md](docs/EVENTS-SYNC.md)). The counter counts feedbacks sent through this app only.
+- **Sync** works on Vercel with the database (by pressing the button); the **main-screen counter** needs the office computer (not on Vercel). And the events API (`https://mcciapune.com/events/api/feedback/events/`, set in the app) sends every event since 2018 with only a name and dates, no venue and no Capacity Building Program marker; the app brings in the events of the last 90 days and all coming ones (`EVENTS_PAST_DAYS`) ([docs/EVENTS-SYNC.md](docs/EVENTS-SYNC.md)). The counter counts feedbacks sent through this app only.
 - Reports of the **emailed** feedback need the saved answers back from the Development Team. Their two APIs only write. See question 5 in [docs/DEVTEAM-INTEGRATION.md](docs/DEVTEAM-INTEGRATION.md).
 - The MySQL changes since the first version have not been run on a server.
 - The WebSocket driver is built and tested with a fake socket, but there is no WebSocket server yet (it belongs with the backend). Until then keep `NEXT_PUBLIC_REALTIME=poll`.

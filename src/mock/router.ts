@@ -24,8 +24,11 @@ import {
   resolveAdmin,
   resolveParticipant,
   resolveTrainerView,
+  withSharedRateLimits,
   type Ctx,
 } from "./http";
+import { buildProductionSeed, firstAdminFromEnv } from "./productionSeed";
+import { remoteStore, runOnRemote, type RemoteStore } from "./remoteStore";
 import { standardFormResponse } from "./standardForm";
 import { db, persist } from "./store";
 
@@ -68,21 +71,23 @@ export const handleMock = (req: Request, path: string) => handleApi(req, path, "
 export const handleV1 = (req: Request, path: string) => handleApi(req, path, "v1");
 
 async function handleApi(req: Request, path: string, surface: "mock" | "v1"): Promise<Response> {
-  // Vercel has no disk that lasts and runs many copies of the server, so the built-in database cannot live there.
-  // Say so plainly instead of failing in a confusing way (the app is then meant to talk to a separate backend).
-  // The one exception: the questions of an emailed feedback link need no database (src/mock/standardForm.ts).
-  if (process.env.VERCEL)
+  // Vercel keeps nothing on its own disk and runs many copies of the server, so the data lives in a hosted database
+  // there (src/mock/remoteStore.ts). Without one, say so plainly instead of failing in a confusing way. The one thing
+  // that needs no database: the questions of an emailed feedback link (src/mock/standardForm.ts).
+  const remote = remoteStore();
+  if (process.env.VERCEL && !remote)
     return (
       standardFormResponse(req.method, path) ??
       errorResponse(
         "NOT_FOUND",
-        "The built-in backend cannot run on Vercel. Set NEXT_PUBLIC_API_BASE_URL to the separate backend (docs/DEPLOY-VERCEL.md).",
+        "No database is connected yet. Connect the Neon database to the Vercel project (docs/DEPLOY-VERCEL.md), or set NEXT_PUBLIC_API_BASE_URL to a separate backend.",
       )
     );
   if (surface === "mock" && (!isMockEnabled() || isProduction()))
     return errorResponse("NOT_FOUND", "Mock API is off. Set NEXT_PUBLIC_USE_MOCK=true for local testing.");
   if (surface === "v1" && !isProduction())
     return errorResponse("NOT_FOUND", "The built-in API is only on in production mode (MCCIA_MODE=production).");
+  if (remote) return handleOnRemote(remote, req, path, surface);
 
   const latency = Number(process.env.MOCK_LATENCY_MS ?? 0);
   if (latency > 0) await new Promise((r) => setTimeout(r, latency));
@@ -97,6 +102,53 @@ async function handleApi(req: Request, path: string, surface: "mock" | "v1"): Pr
   }
   // events from the MCCIA website arrive by themselves, when an address is set and a sync is due
   autoSyncIfDue(d, persist);
+  return dispatch(req, path, surface, d);
+}
+
+/** The hosted database also keeps the recent failed sign-ins (see withSharedRateLimits). Only that data has this table. */
+type HostedDb = ReturnType<typeof db> & { rate_limits?: Record<string, number[]> };
+
+/** The same API on Vercel: each request works on a copy of the data in the hosted database (see remoteStore.ts). */
+async function handleOnRemote(
+  store: RemoteStore,
+  req: Request,
+  path: string,
+  surface: "mock" | "v1",
+): Promise<Response> {
+  const method = req.method.toUpperCase();
+  const mutates = method !== "GET" && method !== "HEAD";
+  // a request that has to be run again needs its body again (image uploads are not supported here, so they are not kept)
+  const upload = (req.headers.get("content-type") ?? "").toLowerCase().startsWith("multipart/");
+  const body = mutates && !upload ? await req.text() : "";
+  const again = () =>
+    mutates && !upload ? new Request(req.url, { method, headers: req.headers, body: body || undefined }) : req;
+  // an emailed feedback link shows the form published for its event, or the standard form when none was published
+  const fallback = () => standardFormResponse(method, path);
+  try {
+    const res = await runOnRemote(
+      store,
+      () => buildProductionSeed(firstAdminFromEnv()),
+      mutates,
+      // the sign-in limits are saved with the data, so every copy of the server counts the same wrong tries
+      (d) => withSharedRateLimits(((d as HostedDb).rate_limits ??= {}), () => dispatch(again(), path, surface, d)),
+    );
+    if (!res) return errorResponse("CONFLICT", "Several people were saving at the same moment. Please try again.");
+    return res.status === 404 ? (fallback() ?? res) : res;
+  } catch (err) {
+    console.error("[mccia] the hosted database could not be used:", err instanceof Error ? err.message : err);
+    return (
+      fallback() ??
+      errorResponse("INTERNAL_ERROR", "The server could not reach its database. Please try again in a moment.")
+    );
+  }
+}
+
+async function dispatch(
+  req: Request,
+  path: string,
+  surface: "mock" | "v1",
+  d: ReturnType<typeof db>,
+): Promise<Response> {
   const url = new URL(req.url);
   const method = req.method.toUpperCase();
 

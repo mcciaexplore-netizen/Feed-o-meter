@@ -8,7 +8,7 @@ import { AdminRole, type AdminUser } from "@/lib/schemas";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { formatDate } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
-import { Badge, Card, EmptyState, ErrorNotice, Skeleton } from "@/components/ui/Card";
+import { Badge, Card, CardHeader, EmptyState, ErrorNotice, Skeleton } from "@/components/ui/Card";
 import { Dialog } from "@/components/ui/Dialog";
 import { SelectField, TextField } from "@/components/ui/Field";
 import { useToast } from "@/components/ui/Toast";
@@ -22,7 +22,7 @@ const ROLE_HELP: Record<AdminRole, string> = {
   presenter: "Runs live sessions and sees live results",
 };
 
-/** The MCCIA team who can sign in: add a person, change their role, switch their access off. Super admin only. */
+/** Settings: the people who can sign in. Add a user, change what they may do (access level), switch their access off. Super admin only. */
 export function TeamPage() {
   const { can, user } = useAuth();
   const [editing, setEditing] = useState<AdminUser | "new" | null>(null);
@@ -31,11 +31,11 @@ export function TeamPage() {
   if (!can("super_admin"))
     return (
       <>
-        <PageHeader title="Team" />
+        <PageHeader title="Settings" />
         <Card>
           <EmptyState
-            title="Only a super admin can manage the team"
-            body="Ask your super admin to change roles or add people."
+            title="Only a super admin can manage users and access"
+            body="Ask your super admin to add users or change access."
           />
         </Card>
       </>
@@ -43,8 +43,9 @@ export function TeamPage() {
 
   return (
     <>
-      <PageHeader title="Team" actions={<Button onClick={() => setEditing("new")}>Add person</Button>} />
+      <PageHeader title="Settings" />
       <Card>
+        <CardHeader title="Users and access" actions={<Button onClick={() => setEditing("new")}>Add user</Button>} />
         {list.isError ? (
           <div className="p-4">
             <ErrorNotice message={errorMessage(list.error)} onRetry={() => void list.refetch()} />
@@ -59,8 +60,8 @@ export function TeamPage() {
             <thead className="border-b border-ink-100">
               <tr>
                 <Th>Name</Th>
-                <Th>Role</Th>
-                <Th>Access</Th>
+                <Th>Access level</Th>
+                <Th>Status</Th>
                 <Th>Added</Th>
                 <Th className="text-right">
                   <span className="sr-only">Actions</span>
@@ -142,7 +143,7 @@ function UserDialog({ user, self, onClose }: { user: AdminUser | null; self: boo
   }
 
   return (
-    <Dialog open onClose={onClose} title={user ? `Edit ${user.name}` : "Add a team member"} className="max-w-lg">
+    <Dialog open onClose={onClose} title={user ? `Edit ${user.name}` : "Add user"} className="max-w-lg">
       <form onSubmit={submit} className="space-y-3" noValidate>
         <TextField
           label="Name"
@@ -162,11 +163,11 @@ function UserDialog({ user, self, onClose }: { user: AdminUser | null; self: boo
           hint="They sign in with this email"
         />
         <SelectField
-          label="Role"
+          label="Access level"
           value={form.role}
           onChange={(e) => setForm({ ...form, role: e.target.value as AdminRole })}
           disabled={self}
-          hint={self ? "You cannot change your own role" : ROLE_HELP[form.role]}
+          hint={self ? "You cannot change your own access level" : ROLE_HELP[form.role]}
         >
           {AdminRole.options.map((r) => (
             <option key={r} value={r}>
@@ -206,7 +207,7 @@ function UserDialog({ user, self, onClose }: { user: AdminUser | null; self: boo
             Cancel
           </Button>
           <Button type="submit" loading={save.isPending}>
-            {user ? "Save" : "Add person"}
+            {user ? "Save" : "Add user"}
           </Button>
         </div>
       </form>

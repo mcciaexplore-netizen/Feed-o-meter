@@ -3,6 +3,7 @@ import { MOCK_SCHEMA_VERSION, type MockDb } from "./db";
 import { dataPath, isProduction } from "./mode";
 import { buildProductionSeed, firstAdminFromEnv } from "./productionSeed";
 import { buildSeed } from "./seed";
+import { remoteStore } from "./remoteStore";
 import { openSqlite, type SqliteStore } from "./sqlite";
 
 /**
@@ -101,6 +102,7 @@ export function db(): MockDb {
 
 /** Save soon (a database write at most every 0.3 s; the test file at most every second). Call after any change. */
 export function persist() {
+  if (remoteStore()) return; // on Vercel each request saves its own copy (remoteStore.ts)
   if (holder.saveTimer) return;
   holder.saveTimer = setTimeout(
     () => {
