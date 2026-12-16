@@ -91,7 +91,7 @@ Dates may be `2026-12-13`, `13-12-2026` (day first) or a full date-time (shown i
 
 ### Questions for the Development Team
 
-1. ~~The address of the events API.~~ **Given and working: `GET https://mcciapune.com/events/api/feedback/events/`**, now set in the app. It answered `HTTP 500 {"success": false, "message": "Unable to fetch events."}` earlier on 14 December 2026 and `HTTP 200` a little later, so it may fail from time to time; Sync then shows their message and changes nothing.
+1. ~~The address of the events API.~~ **Given and working: `GET https://mcciapune.com/events/api/feedback/events/`**, now set in the app. It answered `HTTP 500 {"success": false, "message": "Unable to fetch events."}` earlier on 14 December 2026 and `HTTP 200` a little later, so it may fail from time to time; Sync then shows their message and changes nothing. **On 16 December 2026 it answered `HTTP 404 Not Found` every time** (also for `https://mcciapune.com/events/`), from the app and from a plain browser request, so the address seems to have been moved or switched off. Sync then says "The events list was not found on the MCCIA website (HTTP 404)…" and changes nothing. The Development Team needs to restore it or give the new address (set it in `EVENTS_API_URL`).
 2. ~~Does it need a key?~~ No key was needed on 14 December 2026. Please say if one will be required.
 3. ~~A sample reply.~~ Seen: 2,781 events, each with `event_id`, `event_name`, `start_time`, `end_time`.
 4. ~~All events or only the coming ones? Paging?~~ **All events since 2018 in one reply (about 500 KB), no paging.** Could the list take a "from" date so that we do not have to fetch the old ones each time?

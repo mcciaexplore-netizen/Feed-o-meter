@@ -43,6 +43,7 @@ const MAX_TRIES = 4;
 interface Holder {
   store: RemoteStore | null | undefined; // undefined = not looked at yet
   cache: Snapshot | null;
+  memory?: boolean; // the testing-only memory copy is the one in use
 }
 const g = globalThis as unknown as { __mcciaRemote?: Holder };
 const holder: Holder = (g.__mcciaRemote ??= { store: undefined, cache: null });
@@ -131,13 +132,22 @@ export function remoteStore(): RemoteStore | null {
   const url = databaseUrl();
   const wanted = Boolean(process.env.VERCEL) || process.env.MCCIA_STORAGE === "remote";
   if (wanted && /^postgres(ql)?:\/\//i.test(url)) holder.store = neonStore(url);
-  else holder.store = process.env.MCCIA_STORAGE === "memory" ? memoryStore() : null;
+  else {
+    holder.memory = process.env.MCCIA_STORAGE === "memory";
+    holder.store = holder.memory ? memoryStore() : null;
+  }
   return holder.store;
 }
 
+/** True when the data lives only in the memory of this server copy (the testing-only mode, no database). */
+export function testingMemoryInUse(): boolean {
+  return remoteStore() !== null && holder.memory === true;
+}
+
 /** For tests only: use this store (or none), and forget what was remembered. */
-export function setRemoteStoreForTests(store: RemoteStore | null | undefined) {
+export function setRemoteStoreForTests(store: RemoteStore | null | undefined, memory = false) {
   holder.store = store;
+  holder.memory = memory;
   holder.cache = null;
 }
 

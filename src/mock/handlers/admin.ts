@@ -6,6 +6,7 @@ import type { ParticipantRow, ProgramParticipantRow } from "../db";
 import { MockError, rateLimit, rateLimitCheck, rateLimitFail, type Ctx } from "../http";
 import { verifyPassword } from "../password";
 import { SEED_ADMIN } from "../seed";
+import { SIGNED_SESSION_HOURS, signSession, signedSessionsOn } from "../signedSession";
 import { audit, hashToken, newAccessToken, newAdminToken, nowIso, tokenExpiry, uuid } from "../util";
 import {
   average,
@@ -57,9 +58,15 @@ export const adminHandlers: Partial<Record<EndpointId, Handler>> = {
       throw new MockError("INVALID_CREDENTIALS");
     }
     if (!user.is_active) throw new MockError("ACCOUNT_DISABLED");
-    const token = newAdminToken();
-    const expires_at = new Date(Date.now() + 12 * 3600_000).toISOString();
-    d.admin_tokens.push({ token, admin_user_id: user.id, expires_at, created_at: nowIso() });
+    const expiresMs = Date.now() + SIGNED_SESSION_HOURS * 3600_000;
+    const expires_at = new Date(expiresMs).toISOString();
+    let token: string;
+    if (signedSessionsOn()) {
+      token = signSession(user.email, expiresMs); // testing mode without a database: any server copy can check it
+    } else {
+      token = newAdminToken();
+      d.admin_tokens.push({ token, admin_user_id: user.id, expires_at, created_at: nowIso() });
+    }
     const { password_hash: _p, ...pub } = user;
     void _p;
     return { token, expires_at, user: pub };

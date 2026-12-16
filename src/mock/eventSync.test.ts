@@ -250,6 +250,7 @@ describe("with the events system's address", () => {
   it("fails in plain words and remembers the failure: a wrong status, a page that is not JSON, no connection, a slow answer", async () => {
     const cases: [() => Response | Promise<Response>, RegExp][] = [
       [() => new Response("nope", { status: 500 }), /HTTP 500/],
+      [() => new Response("<h1>Not Found</h1>", { status: 404 }), /not found on the MCCIA website \(HTTP 404\)/],
       [() => json({ success: false, message: "Unable to fetch events." }, 500), /HTTP 500: "Unable to fetch events\."/],
       [() => json({ success: false, message: "Not allowed" }), /refused: "Not allowed"/],
       [() => new Response("<html>Server Error (500)</html>", { status: 200 }), /not JSON/],

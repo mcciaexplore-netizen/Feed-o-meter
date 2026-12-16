@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MockDb } from "./db";
 import { remoteStore, setRemoteStoreForTests, type RemoteStore, type Snapshot } from "./remoteStore";
 import { handleV1 } from "./router";
+import { signSession, signedSessionsOn } from "./signedSession";
 
 /** A database in memory. `beforeSave` lets a test play another person who saves at the same moment. */
 class FakeStore implements RemoteStore {
@@ -329,6 +330,73 @@ describe("testing only: the memory of the server copy (MCCIA_STORAGE=memory)", (
     forget(); // the copy slept or restarted
     expect((await call("GET", "/auth/me", { token })).status).toBe(401);
     expect(await signIn()).toBeTruthy();
+  });
+
+  describe("with MCCIA_SESSION_SECRET: a sign-in is accepted by every server copy", () => {
+    const SECRET = "a-test-secret-that-is-at-least-32-characters-long";
+    beforeEach(() => {
+      vi.stubEnv("MCCIA_SESSION_SECRET", SECRET);
+    });
+
+    it("a sign-in made on one copy works on another copy that has its own empty memory", async () => {
+      const token = await signIn();
+      forget(); // a second copy: its own memory, nothing about the first
+      const me = await call("GET", "/auth/me", { token });
+      expect(me.status).toBe(200);
+      expect(me.json.email).toBe(ADMIN.email);
+      expect((await call("GET", "/admin-users", { token })).status).toBe(200);
+    });
+
+    it("many requests at once, answered by copies that all start empty, are all accepted", async () => {
+      const token = await signIn();
+      const answers = [];
+      for (let i = 0; i < 12; i++) {
+        forget();
+        answers.push((await call("GET", "/auth/me", { token })).status);
+      }
+      expect(answers).toEqual(Array(12).fill(200));
+    });
+
+    it("refuses a changed token, a token signed with another secret, an ended one and a made-up one", async () => {
+      const token = await signIn();
+      const changed = token.slice(0, -2) + (token.endsWith("AA") ? "BB" : "AA");
+      expect((await call("GET", "/auth/me", { token: changed })).status).toBe(401);
+      const fakeBody = token.split(".")[1]!;
+      expect((await call("GET", "/auth/me", { token: `s1.${fakeBody}.not-the-signature` })).status).toBe(401);
+      expect((await call("GET", "/auth/me", { token: "s1.e30.e30" })).status).toBe(401);
+      expect((await call("GET", "/auth/me", { token: "random-token" })).status).toBe(401);
+      const ended = signSession(ADMIN.email, Date.now() - 1000);
+      expect((await call("GET", "/auth/me", { token: ended })).status).toBe(401);
+      vi.stubEnv("MCCIA_SESSION_SECRET", "another-secret-that-is-also-32-characters-long");
+      expect((await call("GET", "/auth/me", { token })).status).toBe(401);
+    });
+
+    it("a token for a person who is not on this copy is refused (testing-only limit)", async () => {
+      const first = await signIn();
+      await call("POST", "/admin-users", {
+        token: first,
+        body: { name: "Tester", email: "tester@example.org", role: "presenter", password: "tester-password-1" },
+      });
+      const testers = await signIn("tester@example.org", "tester-password-1");
+      expect((await call("GET", "/auth/me", { token: testers })).status).toBe(200);
+      forget();
+      expect((await call("GET", "/auth/me", { token: testers })).status).toBe(401);
+    });
+
+    it("a secret that is too short is not used: sign-ins stay on the copy that made them", async () => {
+      vi.stubEnv("MCCIA_SESSION_SECRET", "too-short");
+      const token = await signIn();
+      expect((await call("GET", "/auth/me", { token })).status).toBe(200);
+      forget();
+      expect((await call("GET", "/auth/me", { token })).status).toBe(401);
+    });
+
+    it("a connected database wins: the normal stored sign-ins are used", async () => {
+      expect(signedSessionsOn()).toBe(true);
+      vi.stubEnv("DATABASE_URL", "postgresql://user:pw@host.example.org/db");
+      setRemoteStoreForTests(undefined);
+      expect(signedSessionsOn()).toBe(false);
+    });
   });
 
   it("a connected database wins over the testing memory", () => {

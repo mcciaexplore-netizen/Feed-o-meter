@@ -169,6 +169,10 @@ async function fetchAll(url: string, doFetch: typeof fetch): Promise<Fetched> {
     const body = await res.text();
     const json = parseJson(body);
     const theirs = theirMessage(json);
+    if (res.status === 404)
+      throw failed(
+        "The events list was not found on the MCCIA website (HTTP 404). The address may have been moved or switched off: ask the Development Team to check it.",
+      );
     if (!res.ok) throw failed(`The events system answered HTTP ${res.status}${theirs ? `: "${theirs}"` : ""}.`);
     if (json === undefined) throw failed(`The events system sent something that is not JSON (HTTP ${res.status}).`);
     if (typeof json === "object" && json !== null && (json as { success?: unknown }).success === false)

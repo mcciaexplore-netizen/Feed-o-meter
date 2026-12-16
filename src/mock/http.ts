@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import os from "node:os";
 import { isProduction } from "./mode";
 import { safeEqual } from "./password";
+import { readSession, signedSessionsOn } from "./signedSession";
 import { hashToken } from "./util";
 import { ERROR_CODES, type ErrorCode } from "@/lib/schemas";
 import type { AdminUserRow, MockDb, ProgramParticipantRow, JoinTokenRow, TrainerRow } from "./db";
@@ -49,9 +50,16 @@ export function resolveAdmin(d: MockDb, req: Request): AdminUserRow {
   const h = req.headers.get("authorization") ?? "";
   const m = /^Bearer\s+(.+)$/i.exec(h);
   if (!m) throw new MockError("UNAUTHORIZED");
-  const tok = d.admin_tokens.find((t) => t.token === m[1]);
-  if (!tok || new Date(tok.expires_at).getTime() < Date.now()) throw new MockError("UNAUTHORIZED");
-  const user = d.admin_users.find((u) => u.id === tok.admin_user_id);
+  let user: AdminUserRow | undefined;
+  const signedFor = signedSessionsOn() ? readSession(m[1]) : null;
+  if (signedFor) {
+    // testing mode without a database: the token was signed by any server copy, so find the person by email
+    user = d.admin_users.find((u) => u.email.toLowerCase() === signedFor);
+  } else {
+    const tok = d.admin_tokens.find((t) => t.token === m[1]);
+    if (!tok || new Date(tok.expires_at).getTime() < Date.now()) throw new MockError("UNAUTHORIZED");
+    user = d.admin_users.find((u) => u.id === tok.admin_user_id);
+  }
   if (!user) throw new MockError("UNAUTHORIZED");
   if (!user.is_active) throw new MockError("ACCOUNT_DISABLED");
   return user;
