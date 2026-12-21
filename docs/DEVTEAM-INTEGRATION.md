@@ -78,10 +78,11 @@ A retry after a lost reply is safe: the Development Team prevents duplicates, an
 ## What we send in `responses`
 
 ```json
-{ "question_id": 1, "answer": "Very Good" }
+{ "question_id": 1, "question": "How was the trainer?", "answer": "Very Good" }
 ```
 
 - `question_id` is a whole number from the numbered form of the event (next section). `answer` is **always a string**. The array is never empty.
+- `question` is the text the participant read, so a saved answer can be understood without the form. It is the slide title; on a rating slide with several statements it is `title: statement`. **This field is an addition to the agreed spec** (see question 12 below).
 - Questions the person left empty are not sent. Required questions cannot be skipped.
 - A **rating slide** has several statements. Each statement has its own `question_id` and its answer is the rating as text, for example `"4"`.
 - Other types are written as plain text (`src/lib/rules/answerText.ts`, the same text the reports use):
@@ -157,6 +158,7 @@ Things the spec does not say. The app handles each possibility, but please confi
 9. **The address.** Their document says `https://mcciapune.com/api/feedback/session/validate/` and `.../response/save/`. The address we were later given is `https://mcciapune.com/events/api/feedback` (so `https://mcciapune.com/events/api/feedback/session/validate/` and `.../response/save/`), and that is what the app is set to use. On 11 December 2026 a test request with an invented token to both addresses answered `404 Not Found`, so please confirm the exact address and that the two endpoints are live.
 10. **Events API.** The address `GET https://mcciapune.com/events/api/feedback/events/` is set in the app for the Sync button and works (no key; one answer of `HTTP 500 Unable to fetch events.` earlier on 14 December 2026, then `HTTP 200` with 2,781 events: `event_id`, `event_name`, `start_time`, `end_time`). Still open: which events are Capacity Building Programs (there is no field for it), the venue and online/in-person, and whether the list can take a "from" date so that the old events need not be sent each time. The full list of questions is in [EVENTS-SYNC.md](EVENTS-SYNC.md).
 11. **A count of completed feedbacks (optional).** Instead of counting on our side, we could read from you how many feedbacks are completed per event (and per question). That would also count feedbacks that did not pass through our server.
+12. **Extra field `question`.** Each item in `responses` now also carries `question` (the question text, a string of up to 1000 characters). Does API 2 accept an item with a field it does not list, and will you store it? If it rejects unknown fields (HTTP 400), the saves fail until this is removed from `src/lib/devteam/responses.ts`.
 
 ## Checklist from the spec (section 9)
 

@@ -26,7 +26,13 @@ const Bodies = {
   save: z.object({
     ...ids,
     responses: z
-      .array(z.object({ question_id: z.number().int().positive(), answer: z.string().trim().min(1).max(5000) }))
+      .array(
+        z.object({
+          question_id: z.number().int().positive(),
+          question: z.string().trim().max(1000).optional(), // the question text; must be listed or this check drops it
+          answer: z.string().trim().min(1).max(5000),
+        }),
+      )
       .min(1)
       .max(500),
   }),

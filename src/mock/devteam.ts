@@ -101,7 +101,13 @@ const ValidateBody = z.object(ids);
 const SaveBody = z.object({
   ...ids,
   responses: z
-    .array(z.object({ question_id: z.number().int().positive(), answer: z.string().trim().min(1).max(5000) }))
+    .array(
+      z.object({
+        question_id: z.number().int().positive(),
+        question: z.string().trim().max(1000).optional(),
+        answer: z.string().trim().min(1).max(5000),
+      }),
+    )
     .min(1)
     .max(500),
 });

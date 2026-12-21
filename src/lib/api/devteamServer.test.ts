@@ -177,6 +177,21 @@ describe("with the Development Team's real API address", () => {
     expect(JSON.parse(init.body as string).responses).toEqual(body.responses);
   });
 
+  it("passes the question text of each answer on to their server (the check on the body must not drop it)", async () => {
+    const upstream = vi.fn(
+      async () => new Response(JSON.stringify({ success: true, status: "Completed" }), { status: 200 }),
+    );
+    vi.stubGlobal("fetch", upstream);
+    const responses = [
+      { question_id: 1, question: "How was the trainer?", answer: "Very Good" },
+      { question_id: 2, answer: "an older client sends no question text" },
+    ];
+    const res = await handleDevTeam("save", post({ ...link(good[0]!), responses }));
+    expect(res.status).toBe(200);
+    const [, init] = upstream.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string).responses).toEqual(responses);
+  });
+
   it("says 'could not be reached' when their server is down or sends something that is not JSON", async () => {
     vi.stubGlobal(
       "fetch",
