@@ -281,7 +281,7 @@ export interface DevTeamFeedbackParticipantRow {
   first_opened_at: ISO | null;
   completed_at: ISO | null;
   status: "Pending" | "Opened" | "In Progress" | "Completed" | "Revoked";
-  responses: { question_id: number; answer: string }[] | null;
+  responses: { question_id: number; question?: string; answer: string }[] | null;
   created_at: ISO;
   updated_at: ISO;
 }

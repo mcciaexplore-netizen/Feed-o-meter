@@ -123,9 +123,14 @@ describe("the responses array", () => {
       [mc.screen_id]: { option_ids: picked },
     });
     expect(out).toHaveLength(2);
-    expect(out).toContainEqual({ question_id: text.question_id, answer: "Real examples" });
+    expect(out).toContainEqual({
+      question_id: text.question_id,
+      question: text.slide.title.trim() || text.slide.type,
+      answer: "Real examples",
+    });
     expect(out).toContainEqual({
       question_id: mc.question_id,
+      question: mc.slide.title.trim() || mc.slide.type,
       answer: mc.slide.options
         .slice(0, 2)
         .map((o) => o.label)
@@ -153,7 +158,21 @@ describe("the responses array", () => {
     expect(out).toHaveLength(form.question_count); // every question answered, one item each
     for (const item of out) {
       expect(Number.isInteger(item.question_id) && item.question_id > 0).toBe(true);
+      expect(typeof item.question === "string" && item.question.length > 0).toBe(true);
       expect(typeof item.answer === "string" && item.answer.length > 0).toBe(true);
     }
+  });
+
+  it("every item carries the text of its question, so the answer can be read on its own", () => {
+    const s = screen("scales");
+    const statements = s.slide.options.filter((o) => o.kind === "statement");
+    const ratings = Object.fromEntries(s.slide.options.map((o) => [o.id, 3]));
+    const out = buildResponses(form, { [s.screen_id]: { ratings } });
+    const title = s.slide.title.trim() || s.slide.type;
+    // a rating slide names each statement; with a single statement the title is the question
+    for (const o of statements)
+      expect(out.find((x) => x.question_id === s.statement_question_ids![o.id])?.question).toBe(
+        statements.length > 1 ? `${title}: ${o.label}` : title,
+      );
   });
 });

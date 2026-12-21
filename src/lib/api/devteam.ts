@@ -15,6 +15,8 @@ export interface LinkParams {
 
 export interface ApiResponseItem {
   question_id: number;
+  /** The question as the participant read it (the slide title; "title: statement" on a rating slide). */
+  question?: string;
   answer: string;
 }
 
