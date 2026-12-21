@@ -239,7 +239,9 @@ export const adminHandlers: Partial<Record<EndpointId, Handler>> = {
           d.program_trainers.some((pt) => pt.program_id === p.id && pt.trainer_id === query.trainer_id),
       )
       .filter((p) => !query.status || p.status === query.status)
-      .filter((p) => !query.from || p.end_date >= String(query.from))
+      // the date filter matches the day a program starts, so picking 22 Dec lists the programs that begin on
+      // 22 Dec, and a day with nothing starting lists nothing (ongoing courses that began earlier are not shown)
+      .filter((p) => !query.from || p.start_date >= String(query.from))
       .filter((p) => !query.to || p.start_date <= String(query.to))
       .filter((p) => contains(p.title, query.q))
       .sort((a, b) => b.start_date.localeCompare(a.start_date))
