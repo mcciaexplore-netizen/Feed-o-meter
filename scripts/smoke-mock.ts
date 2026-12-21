@@ -290,7 +290,7 @@ async function main() {
   );
 
   const tpls = await req("GET", "/decks?template=true", { admin: A });
-  check("2 templates", tpls.json.items.length === 2);
+  check("3 templates", tpls.json.items.length === 3);
   const fbTpl = await req(
     "GET",
     `/decks/${tpls.json.items.find((d: { template_category: string }) => d.template_category === "feedback").id}`,

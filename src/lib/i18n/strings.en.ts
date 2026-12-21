@@ -125,6 +125,7 @@ export const en = {
   "guess.label": "Your guess ({min} to {max})",
   "form.required": "Required",
   "form.choose": "Choose…",
+  "form.badEmail": "Enter a valid email address",
   "qna.ask": "Ask a question",
   "qna.placeholder": "Type your question",
   "qna.send": "Send question",

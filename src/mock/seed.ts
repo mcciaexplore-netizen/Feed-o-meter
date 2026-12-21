@@ -3,7 +3,7 @@
  *  - 2 admin users (login shown on the login page in mock mode)
  *  - 2 companies, 3 trainers
  *  - 2 programs with 30 participants each
- *  - both templates (Standard CBP Trainer Feedback, Communication Quiz)
+ *  - the three templates (Standard CBP Trainer Feedback, Communication Quiz, Pune Expo visitor feedback)
  *  - program 1 (upcoming): draft "Day 1 Feedback" and "Final Quiz" sessions
  *  - program 2 (completed): CLOSED feedback and quiz sessions with realistic responses
  */
@@ -14,6 +14,7 @@ import { cleanMobile } from "@/lib/rules/mobile";
 import { competitionRanks, isSelectCorrect, quizPoints } from "@/lib/rules/scoring";
 import { matchesAcceptedAnswer } from "@/lib/rules/text";
 import { checkAnswer } from "./answers";
+import { addPuneExpoTemplate } from "./puneExpoTemplate";
 import {
   MOCK_SCHEMA_VERSION,
   type MockDb,
@@ -866,6 +867,9 @@ export function buildSeed(): MockDb {
     details: { note: "Seeded example" },
     created_at: ts,
   });
+
+  // Added last, so the ids of everything above stay as they were (the generated docs and SQL use them in order).
+  addPuneExpoTemplate(d, adminId, ts);
 
   return d;
 }

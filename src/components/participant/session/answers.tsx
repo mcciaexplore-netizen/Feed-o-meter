@@ -5,6 +5,7 @@
  * inside WhatsApp's in-app browser on low-end Android phones. Large tap targets, plain inputs.
  */
 import dynamic from "next/dynamic";
+import { z } from "zod";
 import type { ParticipantSlide } from "@/lib/schemas";
 import { FormFieldMeta } from "@/lib/schemas/slides";
 import { t } from "@/lib/i18n";
@@ -145,7 +146,13 @@ export function finishAnswer(slide: ParticipantSlide, v: AnswerValue): { answer:
         ? { answer: { value: v.value } }
         : { problem: t("guess.label", { min: num(s.min, 0), max: num(s.max, 100) }) };
     case "quick_form": {
-      const fields = set<Record<string, unknown>>(v.fields, {});
+      // typed text is trimmed first: a phone's autofill often adds a trailing space, and a name of only spaces is empty
+      const fields = Object.fromEntries(
+        Object.entries(set<Record<string, unknown>>(v.fields, {})).map(([id, x]) => [
+          id,
+          typeof x === "string" ? x.trim() : x,
+        ]),
+      );
       for (const o of slide.options) {
         const m = FormFieldMeta.safeParse(o.meta);
         const val = fields[o.id];
@@ -155,6 +162,15 @@ export function finishAnswer(slide: ParticipantSlide, v: AnswerValue): { answer:
           (val === undefined || val === "" || (m.data.field_type === "checkbox" && val !== true))
         )
           return { problem: `${o.label}: ${t("form.required")}` };
+        // stop here rather than move on: the server would refuse it later and the details would be lost
+        if (
+          m.success &&
+          m.data.field_type === "email" &&
+          typeof val === "string" &&
+          val &&
+          !z.email().safeParse(val).success
+        )
+          return { problem: `${o.label}: ${t("form.badEmail")}` };
       }
       const clean = Object.fromEntries(Object.entries(fields).filter(([, x]) => x !== "" && x !== undefined));
       return { answer: { fields: clean } };

@@ -52,10 +52,10 @@ describe("passwords", () => {
 describe("the first data of a real installation", () => {
   const admin = { name: "Asha Rao", email: "asha@mcciapune.com", password: "a-long-first-password" };
 
-  it("has the two templates and one admin, and nothing else", () => {
+  it("has the three templates and one admin, and nothing else", () => {
     const d = buildProductionSeed(admin);
     expect(d.schema_version).toBe(MOCK_SCHEMA_VERSION);
-    expect(d.decks.filter((x) => x.is_template)).toHaveLength(2);
+    expect(d.decks.filter((x) => x.is_template)).toHaveLength(3);
     expect(d.decks.every((x) => x.is_template)).toBe(true);
     expect(d.slides.length).toBeGreaterThan(5);
     const slideIds = new Set(d.slides.map((s) => s.id));

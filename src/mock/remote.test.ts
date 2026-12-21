@@ -100,7 +100,7 @@ describe("the first start", () => {
     expect(store.snap?.version).toBeGreaterThanOrEqual(1);
     const data = store.data();
     expect(data.admin_users).toHaveLength(1);
-    // an empty start: the two starting templates, no demo people and no demo programs
+    // an empty start: the three starting templates, no demo people and no demo programs
     expect(data.programs).toHaveLength(0);
     expect(data.participants).toHaveLength(0);
   });

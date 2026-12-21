@@ -32,7 +32,7 @@ On the same Wi-Fi:         http://192.168.1.20:3000/admin
 
 ## What is empty and what is not
 
-A new installation starts **empty**: no companies, trainers, programs, people or sessions. It has the two starting templates (the 5-question trainer feedback form and the quiz template) and your one admin. Everything else you create in the admin screens, or the registration portal sends.
+A new installation starts **empty**: no companies, trainers, programs, people or sessions. It has the three starting templates (the 5-question trainer feedback form, the quiz template and the Pune Expo visitor feedback form) and your one admin. Everything else you create in the admin screens, or the registration portal sends.
 
 ## Where things are saved
 

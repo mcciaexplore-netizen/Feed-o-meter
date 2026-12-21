@@ -1,5 +1,5 @@
 /**
- * The first data of a real installation: the two starting templates and one admin. Nothing else: no demo companies,
+ * The first data of a real installation: the three starting templates and one admin. Nothing else: no demo companies,
  * programs, people or sessions, no test logins.
  */
 import type { MockDb } from "./db";

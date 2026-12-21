@@ -25,7 +25,7 @@ Vercel has no lasting disk and runs several copies of the server, so the app kee
    | `MCCIA_ADMIN_PASSWORD` | a long password, 8 characters or more. Mark it **Sensitive** |
    | `MCCIA_ADMIN_NAME`     | the name shown in the app (optional)                         |
 
-3. **Redeploy** (Deployments → the latest → ⋯ → Redeploy). The first request makes the database with that one admin (an empty start: the two starting templates, nothing else).
+3. **Redeploy** (Deployments → the latest → ⋯ → Redeploy). The first request makes the database with that one admin (an empty start: the three starting templates, nothing else).
 4. **Sign in** at `https://<your address>/admin/login`. Then **delete `MCCIA_ADMIN_PASSWORD`** from the settings: it is only read when the database is new, and the password is kept scrambled in the database from then on.
 5. Add the rest of the team in **Settings** (left menu, super admin only): **Add user**, choose the access level (Super admin, Admin, Presenter), and switch someone's access off whenever needed.
 

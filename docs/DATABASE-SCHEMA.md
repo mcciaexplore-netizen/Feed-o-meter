@@ -4,7 +4,7 @@ The SQL is in [`db/schema.sql`](../db/schema.sql). It needs MySQL 8.0.16 or newe
 
 The frontend's mock backend (`src/mock/db.ts`) uses the same table and column names, so what you see in the mock is what this schema stores.
 
-[`db/seed-templates.sql`](../db/seed-templates.sql) inserts the two starting templates (Standard CBP Trainer Feedback and the Effective Communication quiz). Load it after the schema. You can then run the first feedback session without building the deck editor endpoints (see "Build order" in API-CONTRACT.md).
+[`db/seed-templates.sql`](../db/seed-templates.sql) inserts the three starting templates (Standard CBP Trainer Feedback, the Effective Communication quiz and the Pune Expo visitor feedback form). Load it after the schema. You can then run the first feedback session without building the deck editor endpoints (see "Build order" in API-CONTRACT.md).
 
 Related: [API-CONTRACT.md](API-CONTRACT.md) (what the API returns), [BACKEND-RULES.md](BACKEND-RULES.md) (rules to enforce), [REGISTRATION-PORTAL-INTEGRATION.md](REGISTRATION-PORTAL-INTEGRATION.md).
 

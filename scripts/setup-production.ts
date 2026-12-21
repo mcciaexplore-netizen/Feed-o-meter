@@ -1,7 +1,7 @@
 /**
  * First-time setup of a real installation. Run by START-APP.bat when it is needed, or by hand: npm run app:setup
  *
- *  1. creates the database (data/mccia.db) with the two templates and your first admin (the password is stored only as a
+ *  1. creates the database (data/mccia.db) with the three templates and your first admin (the password is stored only as a
  *     hash; it is never written to any file)
  *  2. writes .env.production.local: the registration portal key (made here), the web address, the port, and the
  *     Development Team API settings if you have them

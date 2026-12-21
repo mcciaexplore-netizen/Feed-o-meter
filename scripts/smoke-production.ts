@@ -255,8 +255,11 @@ async function firstRun() {
   const tpls = (await req("GET", "/decks?template=true", { admin: A })).json.items as Row[];
   const fbTpl = tpls.find((d) => d.title === "Standard CBP Trainer Feedback");
   check(
-    "the two starting templates are there",
-    tpls.length === 2 && !!fbTpl && tpls.some((d) => /Quiz template/.test(d.title)),
+    "the three starting templates are there",
+    tpls.length === 3 &&
+      !!fbTpl &&
+      tpls.some((d) => /Quiz template/.test(d.title)) &&
+      tpls.some((d) => d.title === "Pune Expo"),
     tpls.map((t) => t.title),
   );
 
