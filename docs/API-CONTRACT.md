@@ -824,7 +824,7 @@ List programs (filter by company, trainer, date, status).
 
 - **Auth**: Admin: `Authorization: Bearer <token>`. Roles: `super_admin`, `admin`, `presenter`
 - **operationId**: `listPrograms` · mock from phase 1
-- **Query**: `company_id` (UUID), `trainer_id` (UUID), `status`, `from` (Programs ending on or after this date), `to` (Programs starting on or before this date), `q` (Search in title), `page`, `page_size`
+- **Query**: `company_id` (UUID), `trainer_id` (UUID), `status`, `from` (Programs starting on or after this date), `to` (Programs starting on or before this date), `q` (Search in title), `page`, `page_size`
 - **Response 200**: [`ProgramList`](#programlist)
 
 Response example:
@@ -4058,7 +4058,7 @@ Type: `not_sent` \| `sent` \| `opened` \| `expired` \| `revoked`
 | `company_id` | string (uuid)                   |     | UUID                                     |
 | `trainer_id` | string (uuid)                   |     | UUID                                     |
 | `status`     | [ProgramStatus](#programstatus) |     |                                          |
-| `from`       | string (date)                   |     | Programs ending on or after this date    |
+| `from`       | string (date)                   |     | Programs starting on or after this date  |
 | `to`         | string (date)                   |     | Programs starting on or before this date |
 | `q`          | string                          |     | Search in title                          |
 | `page`       | integer                         |     |                                          |

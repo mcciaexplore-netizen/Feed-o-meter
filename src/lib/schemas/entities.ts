@@ -197,7 +197,7 @@ export const ProgramListQuery = z.object({
   company_id: Id.optional(),
   trainer_id: Id.optional(),
   status: ProgramStatus.optional(),
-  from: DateOnly.optional().meta({ description: "Programs ending on or after this date" }),
+  from: DateOnly.optional().meta({ description: "Programs starting on or after this date" }),
   to: DateOnly.optional().meta({ description: "Programs starting on or before this date" }),
   q: z.string().optional().meta({ description: "Search in title" }),
   page: z.coerce.number().int().min(1).optional(),
